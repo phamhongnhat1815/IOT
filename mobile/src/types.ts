@@ -1,0 +1,9 @@
+export type Profile = { id: string; name: string; devices: string[]; push_enabled: boolean };
+export type Settings = { mode: 'demo' | 'live'; url: string; key: string; device: string; goal: number };
+export type Measurement = { session_id: string; received_at: string; complete: boolean; samples: number; expected: number; bpm: number | null; spo2: number | null; object_temp: number | null; temperature_stable: boolean; reasons: string[]; calibration_status: string };
+export type CareAlert = { id: string; device_id: string; event_id: string; kind: 'fall' | 'sos'; alarm_state: 'active' | 'cleared'; received_at: string; care_status: 'open' | 'accepted' | 'closed'; accepted_by?: string; accepted_name?: string; accepted_at?: string; closed_at?: string; outcome?: string };
+export type Notice = { id: string; device_id: string; kind: string; message: string; created_at: string; read: boolean; mqtt_status: string; confirmed_at?: string };
+export type ScheduleBody = { hour: string; weekdays: number[]; grace_minutes: number; enabled: boolean };
+export type Schedule = ScheduleBody & { id: string; device_id: string };
+export type Session = { session_id: string; received_at: string; packets: number };
+export type Overview = { device_id: string; device_status: 'unknown'; latest: Measurement | null; collector_heartbeat: string | null; alerts: CareAlert[]; notifications: Notice[]; steps: { status: 'unsupported' | 'demo'; total: number | null; updated_at: string | null; history?: number[] }; limits: Record<string, {enabled: boolean; low: number; high: number}> };

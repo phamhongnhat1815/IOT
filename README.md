@@ -1,5 +1,7 @@
 # Signal Lab
 
+**App Android mới:** xem [hướng dẫn chạy và tích hợp mobile](mobile/README.md). App React Native/Expo kết nối API để xem dữ liệu, quản lý lịch đo và tiếp nhận SOS/nghi ngã. Chưa kết nối sẽ hiển thị hướng dẫn liên kết, không có số liệu mẫu. Không có GPS; đếm bước chưa có firmware, push cần cấu hình Expo/FCM trước khi kiểm thử trên điện thoại.
+
 **Firmware wearable mới:** theo dõi MPU6050/SOS liên tục, LED đo/gửi, cảnh báo MQTT và tắt từ web. Xem [đấu dây, hành vi, ngưỡng thử nghiệm và kiểm tra](firmware/HealthRawDirect/README.md). Các mô tả deep sleep bên dưới thuộc phiên bản cũ.
 
 Thu thập dữ liệu thô từ ESP32 + MAX30102 + GY-906, lưu MongoDB và hiển thị biểu đồ bằng Streamlit.
@@ -65,3 +67,7 @@ cd iot_lab
 Git bỏ qua `.env`, bản sao `.env`, `WiFiConfig.h`, `MqttCloud.h`, `.venv`, dữ liệu/log và file biên dịch. Chỉ đưa file cấu hình **mẫu** lên Git. Không commit mật khẩu hoặc dữ liệu người đo.
 
 Chi tiết chương trình: [iot_lab/README.md](iot_lab/README.md).
+
+## Thông báo Zalo
+
+Kênh Zalo tùy chọn: [cấu hình, gửi tin thử, chạy worker và giới hạn](docs/ZALO_NOTIFICATIONS.md). Chưa cần build lại APK để thử gửi từ backend.

@@ -22,3 +22,14 @@ firmware/HealthRawDirect/MqttCloud.h.tmp
 .DS_Store
 Thumbs.db
 Desktop.ini
+node_modules/
+.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/
+*.apk
+*.aab
+google-services.json
+*.jks
+*.keystore
+mobile/service-account*.json

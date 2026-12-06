@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mobile_api import create_app
 from mobile_push import PushWorker
 from monitoring import Monitor
+from alerts import dispatch_commands, save_event
 
 KEY = "test-first-caregiver-access-key-00001"
 SECOND = "test-second-caregiver-access-key-0002"
@@ -37,6 +38,53 @@ class MobileFixture:
 
 
 class MobileApiTests(MobileFixture, unittest.TestCase):
+    def test_silence_returns_without_device_ack_and_does_not_close_support(self):
+        path='/devices/esp32-01/alerts/event-1/silence'
+        result=self.api('POST',path)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()['silence_status'],'queued')
+        self.assertEqual(result.json()['alarm_state'],'active')
+        self.assertEqual(result.json()['care_status'],'open')
+        command=self.db.alert_commands.find_one()
+        self.assertEqual((command['device_id'],command['event_id'],command['action']),('esp32-01','event-1','clear_alarm'))
+        self.assertEqual(command['requested_by'],'one')
+        self.assertEqual(self.api('POST',path).status_code,200)
+        self.assertEqual(self.db.alert_commands.count_documents({}),1)
+        mqtt=Mock(); mqtt.publish.return_value.rc=0
+        dispatch_commands(self.db,mqtt)
+        self.assertEqual(mqtt.publish.call_args.args[0],'iot/esp32-01/command')
+        self.assertEqual(self.api('GET','/devices/esp32-01/overview').json()['alerts'][0]['alarm_state'],'active')
+
+    def test_silence_enforces_auth_device_scope_and_active_event(self):
+        path='/devices/esp32-01/alerts/event-1/silence'
+        self.assertEqual(self.client.post('/v1'+path).status_code,401)
+        self.assertEqual(self.api('POST',path,key=OTHER).status_code,403)
+        self.assertEqual(self.api('POST','/devices/esp32-01/alerts/missing/silence').status_code,404)
+        self.db.alert_states.update_one({'_id':self.alert['_id']},{'$set':{'state':'cleared'}})
+        self.assertEqual(self.api('POST',path).status_code,409)
+        self.assertEqual(self.db.alert_commands.count_documents({}),0)
+
+    def test_silence_expiry_allows_retry_without_claiming_alarm_cleared(self):
+        path='/devices/esp32-01/alerts/event-1/silence'
+        self.api('POST',path)
+        self.db.alert_commands.update_one({}, {'$set':{'expires_at':0}})
+        row=self.api('GET','/devices/esp32-01/overview').json()['alerts'][0]
+        self.assertEqual(row['silence_status'],'unconfirmed')
+        self.assertEqual(row['alarm_state'],'active')
+        self.assertEqual(self.api('POST',path).status_code,200)
+        self.assertEqual(self.db.alert_commands.count_documents({}),2)
+
+    def test_device_clearance_is_independent_of_support_completion(self):
+        self.api('POST','/devices/esp32-01/alerts/event-1/silence')
+        command=self.db.alert_commands.find_one()
+        save_event(self.db,{'schema_version':1,'device_id':'esp32-01','event_id':'event-1',
+            'revision':2,'kind':'fall','state':'cleared','uptime_ms':1000,'occurred_at':0,
+            'command_id':command['_id'],'detector':'pendant_sequence_trial_v1'})
+        row=self.api('GET','/devices/esp32-01/overview').json()['alerts'][0]
+        self.assertEqual(row['alarm_state'],'cleared')
+        self.assertEqual(row['silence_status'],'confirmed')
+        self.assertEqual(row['care_status'],'open')
+
     def test_authentication_required_and_device_allowlist(self):
         self.assertEqual(self.client.get('/v1/profile').status_code, 401)
         self.assertEqual(self.api('GET','/profile',key='bad').status_code,401)

@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import mongomock
 
@@ -14,6 +14,10 @@ from zalo_notifications import ZaloWorker
 class ZaloFeatureTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 5, 16, 0, tzinfo=timezone.utc)  # 23:00 UTC+7
+        # Keep MongoDB TTL on the scenario clock, independent of the day tests run.
+        clock = patch('mongomock.utcnow', return_value=self.now.replace(tzinfo=None))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.db = mongomock.MongoClient(tz_aware=True).lab
         self.api = Mock()
         self.api.send.return_value = 'm1'

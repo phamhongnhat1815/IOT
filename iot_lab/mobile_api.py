@@ -4,6 +4,7 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+import time
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -16,6 +17,7 @@ from frames import frames
 from monitoring import Monitor
 from physiology import analyze
 from storage import MongoStore
+from alerts import queue_clear
 
 DEVICE = re.compile(r"[A-Za-z0-9_-]{1,31}\Z")
 
@@ -86,11 +88,17 @@ def create_app(store=None, accounts=None):
 
     def alert_view(row):
         care = db().mobile_care_cases.find_one({"_id": row["_id"]}) or {}
+        command = db().alert_commands.find_one(
+            {"device_id": row["device_id"], "event_id": row["event_id"]}, sort=[("created_at", -1)])
+        silence_status = command.get("status") if command else None
+        if command and silence_status in ("queued", "sent") and command["expires_at"] < time.time():
+            silence_status = "unconfirmed"
         return {"id": row["_id"], "device_id": row["device_id"], "event_id": row["event_id"],
                 "kind": row["kind"], "alarm_state": row["state"], "received_at": row["received_at"],
                 "care_status": care.get("status", "open"), "accepted_by": care.get("accepted_by"),
                 "accepted_name": care.get("accepted_name"), "accepted_at": care.get("accepted_at"),
-                "closed_at": care.get("closed_at"), "outcome": care.get("outcome")}
+                "closed_at": care.get("closed_at"), "outcome": care.get("outcome"),
+                "silence_status": silence_status}
 
     def sessions_for(device):
         return list(db().raw_inbox.aggregate([
@@ -176,6 +184,24 @@ def create_app(store=None, accounts=None):
             if not (care.get("status") == "closed" and care.get("accepted_by") == user["id"] and care.get("outcome") == body.outcome):
                 raise HTTPException(409, "Chỉ người đã tiếp nhận mới được kết thúc hỗ trợ.")
         # Deliberately does not queue clear_alarm or mutate ESP32 alarm state.
+        return alert_view(row)
+
+    @app.post("/v1/devices/{device}/alerts/{event}/silence")
+    def silence(device: str, event: str, user=Depends(actor)):
+        allowed(device, user)
+        row = find_alert(device, event)
+        if row["state"] != "active":
+            raise HTTPException(409, "Báo động đã được tắt.")
+        pending = db().alert_commands.find_one({"device_id": device, "event_id": event,
+            "status": {"$in": ["queued", "sent"]}, "expires_at": {"$gte": time.time()}})
+        if not pending:
+            try:
+                command_id = queue_clear(db(), device, event)
+            except ValueError:
+                raise HTTPException(409, "Báo động không còn hoạt động hoặc mã sự cố không hợp lệ.") from None
+            db().alert_commands.update_one({"_id": command_id}, {"$set": {
+                "requested_by": user["id"], "source": "mobile"}})
+        # Return immediately after queuing; only the device can confirm actual clearance.
         return alert_view(row)
 
     @app.get("/v1/devices/{device}/schedules")

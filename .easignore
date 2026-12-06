@@ -1,0 +1,87 @@
+.build/
+work/
+backups/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+firmware/.build-check/
+firmware/HealthRawDirect/MqttCloud.h
+.env.before-cloud
+.env.*
+!.env.example
+firmware/HealthRawDirect/WiFiConfig.h
+firmware/HealthRawDirect/*Config.h.tmp
+firmware/HealthRawDirect/MqttCloud.h.tmp
+*.log
+*.bin
+*.elf
+*.map
+*.o
+*.a
+.DS_Store
+Thumbs.db
+Desktop.ini
+node_modules/
+.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/
+*.apk
+*.aab
+google-services.json
+*.jks
+*.keystore
+mobile/service-account*.json
+
+# Preserve mobile ignore rules for EAS archives.
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+.taste-skill/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/mobile/ios
+/mobile/android
+
+# Never package private Firebase service-account keys or local reports.
+*firebase-adminsdk*.json
+**/service-account*.json
+.private/
+deliverables/
+# Firebase client configuration is needed in the Android build; it stays outside Git.
+!mobile/google-services.json

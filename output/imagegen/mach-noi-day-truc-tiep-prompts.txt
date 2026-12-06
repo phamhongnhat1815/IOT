@@ -1,0 +1,53 @@
+Photorealistic high resolution top-down electronics assembly photograph on a clean pale work mat, NO BREADBOARD OR BASE PLATE. One ESP32 DevKit V1 WROOM32 vertically in CENTER. USB at bottom unplugged. FIVE OUTPUT DEVICES TO ITS LEFT, THREE SENSOR BOARDS TO ITS RIGHT. This deliberate layout avoids routing any output wire across or behind ESP32. The photo must be visually traceable actual pin-to-pin connections, no artistic fake cable continuations.
+
+LEFT column devices from top to bottom in EXACT order: BLUE LED with inline330ohm resistor; TWO-LUG SOS pushbutton; active LOW3-pin BUZZER module; RED LED with inline330ohm resistor; GREEN LED with inline330ohm resistor.
+CENTER ESP32 LEFT HEADER output pins in exact order top-to-bottom: GPIO32, GPIO33, GPIO25, GPIO26, GPIO27. Other pins at top are3V3 and lower GND. Show five small readable pin labels right beside these actual contacts, not over wires. FIVE WIRES extend ONLY LEFTWARDS from these five LEFT HEADER contacts, fan out gently to same-order left devices without any crossing:
+GPIO32 GREEN solid wire ->330ohm resistor->BLUE LED anode.
+GPIO33 PURPLE solid wire ->SOS LUG1. ONE BLACK fromSOS LUG2 to ground.
+GPIO25 ORANGE solid wire ->BUZZER IN.
+GPIO26 GREEN solid wire ->330ohm resistor->RED LED anode.
+GPIO27 GREEN solid wire ->330ohm resistor->GREEN LED anode.
+Exactly these five output wires, same color from one end to other. No green stubs on right ESP32 header. No orange on CLK or purple at buzzer or green atSOS. No wire changes color, no wire branches on these five signals. Every millimeter visible on empty mat. Arrange LED anodes/resistors to face RIGHT towards ESP32; cathodes BLACK route LEFT away from ESP32 towards a separate common ground harness along far left edge. Device names beside bodies not on cable.
+
+BUZZER board right-facing header three contacts IN,VCC,GND. ORANGE25 ->IN, RED3V3 ->VCC, BLACK common ground->GND. Physical module includes driver and black buzzer cylinder. Do not attach wire into cylinder. Red positive supply harness routed separately along TOP perimeter and farLEFT down to buzzerVCC. No contact to black ground.
+SOS uses only TWO exposed lugs, purple fromGPIO33 to right-facing signal lug, one black ground from other lug to farLEFT ground harness. Exactly TWO wires at SOS, not3. No unconnected physical wire ends.
+All3 ordinaryLEDs each have independent330ohm resistor soldered in series on anode with visible metal leads covered by short clear insulating sleeves. GREEN resistor-input side directly connects to correctGPIO. Black cathodes individually to ground.
+
+RIGHT column three sensor modules with headers facing LEFT toward ESP32 RIGHT header: MAX30102 red breakout on top, GY906 MLX90614 silver sensor on bluePCB middle, MPU6050 GY521 bluePCB bottom. ESP32 RIGHT HEADER GPIO22 ->YELLOW SCL fanout to3 sensorSCL; GPIO21 ->BLUE SDA fanout to3 sensorSDA. Visible small three-way heatshrinked fanout joints, no buried connections.
+ESP323V3 ->RED top perimeter power distribution with branches to3sensorVCC/VIN and buzzerVCC. ESP32GND ->BLACK ground harness, branches to3sensorGND, MPUAD0, buzzerGND,3LED cathodes andSOSground. Pin labels VCC GND SDA SCL clearly printed at sensor headers. Leave unused pins bare. Use3.3V-compatible module versions. No power rail/breadboard. If ground and signal cables must cross, show obvious insulated height clearance and shadow; no long wires stacked on each other.
+
+Natural flexible multicolored insulated jumper leads with realistic female dupont connectors snapped over actual male pin contacts. Modules have plausible solder joints and PCB traces. Topdown pin labels readable: GND,3V3,GPIO21,GPIO22,GPIO25,GPIO26,GPIO27,GPIO32,GPIO33. Correct ESP32 silkscreen so each label agrees with actual attached pin. No fake duplicated GPIOs or invented GPIO29. No components or flags obscure any signal cable. Wide generous spacing around centerESP32, larger mat is fine. Full apparatus sharp in focus like actual careful workbench photograph.
+
+At bottom outside all wires small printed color legend:
+'ĐỎ: 3.3V | ĐEN: GND | XANH DƯƠNG: SDA21 | VÀNG: SCL22'
+'XANH LÁ: LED26/27/32 | CAM: CÒI25 | TÍM: SOS33'
+'ẢNH DỰNG MINH HỌA'
+Do NOT use a schematic drawing, no icon-like electronics. Real photograph style. PRIMARY CHECK before completing: follow each of5 output signals uninterrupted from LEFT ESP32 header directly LEFT to its device, same wire color end-to-end and labeled ports at both ends.
+
+---
+
+Precise local wiring repair to this otherwise good reference photograph. KEEP the composition: ESP32 CENTER, output devices LEFT, sensor boards RIGHT, no breadboard. Keep all labels, textures and clear visibility. The last image has 4 wrong left-side terminations. Correct exactly:
+
+1. GPIO26 (green source on ESP32 left header, near y435) must go to RED LED resistor (near x440 y615). Currently GPIO26 green goes to buzzer GND: REMOVE this incorrect connection entirely. Replace with a continuous green path curving down-left DIRECTLY to RED LED resistor. It must NOT touch buzzer or any other wire.
+
+2. GPIO27 (green source near y485) must go to GREEN LED resistor (near x440 y730). Currently it goes to RED LED: REMOVE that route. Replace with continuous green path curving downward then LEFT directly to GREEN LED resistor. Keep this path separate from GPIO26. The two green paths curve in the same order without crossing.
+
+3. ESP32 GND (black source near y545) must go ONLY to main BLACK ground harness, NOT to GREEN LED resistor. Remove its current black/green hybrid connection to the greenLED. Draw a continuous BLACK wire down from ESP32GND through open mat below ESP32, then down to the horizontal mainBLACK ground harness at bottom edge. No color changes on it. Both LED cathodes remain black to left ground harness. Make no red-black contacts.
+
+4. BUZZER header at x365 has IN at top, VCC middle, GND bottom. Retain ORANGE GPIO25 -> buzzer IN (top). Replace buzzerGND with a BLACK wire from its bottom header pin, routed LEFT around bottom edge of buzzer to leftBLACKground harness. This is oneBLACK wire, no GREEN touching buzzer. Replace its redVCC stub that currently joins the orangeIN wire with an independent RED wire from buzzerVCC straight left underneath buzzer and then around clear LEFT margin to the RED positive harness; RED must never join orange or black. It can pass OVER black ground harness on an obvious insulated arch without contact. The three buzzer wires have separate paths: orangeIN toESP32, redVCC topositiveharness, blackGND togroundharness.
+
+ALSO remove the unnecessary RED outermost loop along far-right image edge down to the bottomBLACK harness. Cut off/remove its lower segment so red positive never touches blackground at bottomright. Positive supply may run along top and right-side upper corridor only to sensorVCC branches, not bottom black bus.
+
+Preserve correct GREEN GPIO32->BLUELEDresistor. Preserve PURPLE GPIO33->SOS lug1 and exactlyONE BLACK SOSlug2->ground. Preserve all BLUE SDA and YELLOW SCL wiring and sensor pin labels. Preserve red and greenLED labels.
+No green wire joins a black wire. No orange wire joins a red wire. No red wire joins black ground. All wires have one uniform color for entire path except resistor metal leads. Five outputsignals traceable end-to-end from correct GPIOport to matching device. Space curves so all endpoints and lengths visible, crossings have insulated 3D air gaps. Keep realistic physical wiring photo, no drawn lines or schematic symbols.
+
+---
+
+Make ONLY one local change in the BUZZER area of this photograph. All other wiring, source GPIO labels, LEDs, button, sensors, background and overall layout MUST remain exactly unchanged. All5 signal wires are now correct, do not edit them.
+
+The buzzer has three FEMALE CONNECTOR heads on its RIGHT side, from top to bottom: IN (currently correctly ORANGE), VCC (middle black connector, currently no visible wire attached), GND (bottom black connector, currently no visible wire attached).
+Fix the two power wires so their actual port destinations are plainly visible:
+1) Remove the RED wire that currently disappears behind the LEFT side of buzzer cylinder/PCB. Draw a single continuous RED wire from LEFT RED supply harness, curve down around the BOTTOM edge of buzzer board leaving a visible 10 pixel gap from the board, continue across empty mat below buzzer then up the RIGHT of board and plug visibly into the back of the MIDDLE right-side connector exactly beside printed 'VCC'. Endpoint must meet that connector, not the PCB edge or cylinder.
+2) Remove BLACK ground wire that currently disappears behind LEFT buzzerPCB. Draw a single continuous BLACK wire from LEFT BLACKground harness, follow a separate smooth curve in open mat below buzzer (apart from red wire), and plug visibly into back of BOTTOM right-side connector exactly beside printed 'GND'.
+3) Keep ORANGE wire plugged into TOP right-side connector printed 'IN'. Do not touch orange.
+Make these red/black loops small enough to avoid the redLED/resistor row underneath. If they cross a green cable, show a 3D lifted insulated arch with visible clearance, not a splice. No section may disappear behind module. No wires may terminate behind any opaque object. Each of3buzzer wires visibly ends at one of3labeled RIGHT ports. Put tiny labels VCC / GND at their destination connector if necessary. Preserve EVERYTHING else from reference and natural photographic look.

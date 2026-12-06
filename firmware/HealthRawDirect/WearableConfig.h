@@ -11,9 +11,11 @@ constexpr uint32_t CANCEL_HOLD_MS=2000, FALL_CANCEL_MS=6000;
 // Tune using recordings from the actual enclosure; body position and loose suspension matter.
 inline FallConfig trialFallConfig() {
   FallConfig c;
-  c.lowG=0.65f; c.impactG=2.5f; c.rotationDps=150.0f; c.tiltDeg=45.0f;
+  c.lowG=0.65f; c.lowMs=80;
+  c.rotationDps=150.0f; c.rotationMs=80;
+  c.impactG=2.5f; c.motionWindowMs=1200;
   c.stillAccelG=0.20f; c.stillGyroDps=25.0f;
-  c.impactWindowMs=1000; c.settleWindowMs=3000; c.stillMs=800;
+  c.settleWindowMs=3000; c.stillMs=800;
   return c;
 }
 // Enables Serial SIM_FALL / SIM_SOS test commands only when explicitly set true.

@@ -1,6 +1,6 @@
 # Signal Lab
 
-**App Android mới:** xem [hướng dẫn chạy và tích hợp mobile](mobile/README.md). App React Native/Expo kết nối API để xem dữ liệu, quản lý lịch đo và tiếp nhận SOS/nghi ngã. Chưa kết nối sẽ hiển thị hướng dẫn liên kết, không có số liệu mẫu. Không có GPS; đếm bước chưa có firmware, push cần cấu hình Expo/FCM trước khi kiểm thử trên điện thoại.
+**App Android mới:** xem [hướng dẫn chạy và tích hợp mobile](mobile/README.md). App React Native/Expo kết nối API để xem dữ liệu, quản lý lịch đo và tiếp nhận SOS/nghi ngã. Chưa kết nối sẽ hiển thị hướng dẫn liên kết, không có số liệu mẫu. Không có GPS; đã có thuật toán đếm bước MPU thử nghiệm và luồng dữ liệu lên app, cần nạp lại firmware/khởi động collector và API mới. Push cần cấu hình Expo/FCM trước khi kiểm thử trên điện thoại. Xem [bước chân và thuật toán ngã](docs/BUOC_CHAN_VA_THUAT_TOAN_NGA.md).
 
 **Firmware wearable mới:** theo dõi MPU6050/SOS liên tục, LED đo/gửi, cảnh báo MQTT và tắt từ web. Xem [đấu dây, hành vi, ngưỡng thử nghiệm và kiểm tra](firmware/HealthRawDirect/README.md). Các mô tả deep sleep bên dưới thuộc phiên bản cũ.
 

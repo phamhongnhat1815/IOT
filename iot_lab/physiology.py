@@ -4,11 +4,15 @@ See docs/THUAT_TOAN_BPM_SPO2_VA_NGUONG_THAM_KHAO.md and ANALYSIS.md.
 All quality thresholds below are engineering starting points, not medical cutoffs.
 """
 import math
+from collections import Counter
 import numpy as np
 import pandas as pd
-from scipy import signal
+from scipy import signal, ndimage
 
-VERSION = "ppg-research-v1"
+VERSION = "ppg-v5-trial-no-bpm-agreement"
+WINDOW_SECONDS = 8
+WINDOW_STEP_SECONDS = .5
+FILTER_EDGE_SECONDS = .75
 LEVELS = ("Bình thường", "Cảnh báo", "Nguy hiểm")
 
 
@@ -57,11 +61,11 @@ def _invalid(reason):
     return {"version": VERSION, "bpm": None, "spo2": None, "bpm_valid": False,
             "spo2_valid": False, "reasons": [reason], "calibration_status": "unvalidated",
             "clinical_level": None, "reference_level": None, "quality": {},
-            "curve": [], "peaks": [], "method": "peaks+autocorrelation / RMS ratio"}
+            "curve": [], "peaks": [], "method": "pulse-regions+peaks+autocorrelation / RMS ratio"}
 
 
 def estimate_ppg(samples, info):
-    """Analyze one complete contiguous session; never bridge missing samples."""
+    """Choose independent best 8s windows for pulse and oxygen, preserving raw."""
     if not info.get("complete"):
         return _invalid("Chưa đủ phiên liên tục; chờ đủ gói, không nội suy mẫu thiếu.")
     fs = float(info.get("rate", 0))
@@ -85,15 +89,101 @@ def estimate_ppg(samples, info):
         changes = np.r_[0, np.flatnonzero(np.diff(values) != 0) + 1, len(values)]
         if np.max(np.diff(changes)) >= math.ceil(.2 * fs):
             return _invalid("Có đoạn phẳng kéo dài ít nhất 0,2 giây.")
-    dc_ir, dc_red = float(np.mean(ir)), float(np.mean(red))
+    # Filter once with the whole session as context. Never refilter each short
+    # window or remove another 0.75s from an already selected 8-second window.
     sos = signal.butter(3, [.5, 5], btype="bandpass", fs=fs, output="sos")
     ac_ir = signal.sosfiltfilt(sos, signal.detrend(ir))
     ac_red = signal.sosfiltfilt(sos, signal.detrend(red))
-    # Exclude edges from estimation, while showing the full filtered signal for inspection.
-    trim = int(round(.75 * fs))
-    x, y = ac_ir[trim:-trim], ac_red[trim:-trim]
+    trim = int(round(FILTER_EDGE_SECONDS * fs))
+    width = int(math.ceil(WINDOW_SECONDS * fs))
+    step = max(1, int(round(WINDOW_STEP_SECONDS * fs)))
+    last = len(samples) - trim - width
+    if last < trim:
+        return _invalid("Chưa đủ vùng tín hiệu 8 giây sau khi loại ảnh hưởng biên bộ lọc.")
+    starts = list(range(trim, last + 1, step))
+    if starts[-1] != last:
+        starts.append(last)
+    times = samples["t"].to_numpy(dtype=float)
+    candidates = []
+    rejected = Counter()
+    for first in starts:
+        stop = first + width
+        candidate = _estimate_window(ir[first:stop], red[first:stop],
+                                     ac_ir[first:stop], ac_red[first:stop], times[first:stop], fs)
+        if candidate["bpm_valid"]:
+            candidate["quality"].update(window_start_s=float(times[first]),
+                                        window_end_s=float(times[first] + width / fs),
+                                        window_samples=width)
+            candidates.append(candidate)
+        else:
+            rejected.update(candidate["reasons"])
+    oxygen_candidates = [c for c in candidates if c["spo2_valid"]]
+    if not candidates:
+        reason = rejected.most_common(1)[0][0] if rejected else "Chưa có đoạn tín hiệu đủ chất lượng."
+        result = _invalid(reason)
+        result["quality"] = {"bpm_window": None, "spo2_window": None}
+    else:
+        # BPM quality is independent of RED/oxygen success. Oxygen is ranked
+        # separately by aligned RED/IR correlation, never by its reported value.
+        pulse = max(candidates, key=lambda c: (
+            -c["quality"]["ibi_cv"], c["quality"]["autocorrelation"],
+            -c["quality"]["bpm_difference"]))
+        oxygen = max(oxygen_candidates, key=lambda c: (
+            c["quality"]["red_ir_correlation"], c["quality"]["autocorrelation"],
+            -c["quality"]["ibi_cv"], -c["quality"]["bpm_difference"])) if oxygen_candidates else None
+        result = _invalid("")
+        result.update(bpm=pulse["bpm"], bpm_valid=True, peaks=pulse["peaks"],
+                      spo2=oxygen["spo2"] if oxygen else None, spo2_valid=oxygen is not None,
+                      reasons=[] if oxygen else ["SpO₂ chưa đủ điều kiện kỹ thuật; không ép kết quả vào 95–100%."],
+                      quality={"bpm_window": dict(pulse["quality"]),
+                               "spo2_window": dict(oxygen["quality"]) if oxygen else None})
+    result["quality"].update(windows_evaluated=len(starts), windows_bpm_valid=len(candidates),
+                             windows_spo2_valid=len(oxygen_candidates))
+    # Recompute the combined level from the two independently selected values.
+    levels = [pulse_reference(result["bpm"]), oxygen_reference(result["spo2"])]
+    present = [level for level in levels if level is not None]
+    if present and (len(present) == 2 or any(level != LEVELS[0] for level in present)):
+        result["reference_level"] = max(present, key=LEVELS.index)
+    # Backend diagnostics only; the mobile API keeps its existing response fields.
+    result["curve"] = [{"t": float(t), "ir_ac": float(a), "red_ac": float(b)}
+                       for t, a, b in zip(times, ac_ir, ac_red)]
+    return result
+
+
+def _pulse_region_peaks(values, fs):
+    """One dominant peak per adaptive energy region; not an ACF-locked detector.
+
+    Adapted ERMA principle (Elgendi 2013): 111/667ms moving averages and
+    2% energy offset. Uses our existing 0.5–5Hz filter and 250ms refractory
+    interval, so this is not an exact reproduction or a validated algorithm.
+    """
+    short = max(1, int(round(.111 * fs)))
+    long = max(short + 1, int(round(.667 * fs)))
+    energy = np.maximum(values, 0) ** 2
+    mask = ndimage.uniform_filter1d(energy, short, mode="nearest") > (
+        ndimage.uniform_filter1d(energy, long, mode="nearest") + .02 * np.mean(energy))
+    edges = np.diff(np.r_[False, mask, False].astype(int))
+    starts, stops = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+    candidates = np.array([first + int(np.argmax(values[first:stop]))
+                           for first, stop in zip(starts, stops)
+                           if stop-first >= short and first > 0 and stop < len(values)], dtype=int)
+    if not len(candidates):
+        return candidates
+    prominence = signal.peak_prominences(values, candidates)[0]
+    selected = []
+    minimum = max(1, int(round(.25 * fs)))
+    for i in np.argsort(-prominence, kind="stable"):
+        peak = int(candidates[i])
+        if prominence[i] >= .5 * np.std(values) and all(abs(peak-old) >= minimum for old in selected):
+            selected.append(peak)
+    return np.array(sorted(selected), dtype=int)
+
+
+def _estimate_window(ir, red, x, y, times, fs):
+    """Apply the existing pulse/oxygen gates to one aligned, filtered window."""
+    dc_ir, dc_red = float(np.mean(ir)), float(np.mean(red))
     rms_ir, rms_red = float(np.sqrt(np.mean(x*x))), float(np.sqrt(np.mean(y*y)))
-    if min(rms_ir, rms_red) < 1 or rms_ir / dc_ir < .0001:
+    if rms_ir < 1 or rms_ir / dc_ir < .0001:
         return _invalid("Phần dao động nhịp quá yếu so với nền.")
     low, high = math.ceil(fs * 60 / 240), math.floor(fs * 60 / 30)
     lags = np.arange(low, high + 1)
@@ -108,48 +198,58 @@ def estimate_ppg(samples, info):
     candidates = maxima[acf[maxima] >= max(.5, .9 * best)]
     if not len(candidates):
         return _invalid("Tính tuần hoàn yếu; chưa đủ chất lượng tính nhịp.")
-    chosen = int(candidates[0])
-    bpm_auto = float(60 * fs / lags[chosen])
-    periodicity = float(acf[chosen])
-    # Check both polarities. No assumption that every sensor's systolic pulse points up.
+    # Match independent beat detectors against every strong ACF local maximum.
+    # Never change peak spacing to fit an ACF period, or multiply/divide BPM.
     choices = []
+    harmonic_disagreement = False
     for polarity in (1, -1):
-        peaks, _ = signal.find_peaks(polarity*x, distance=max(1, int(.25*fs)), prominence=.5*np.std(x))
-        if len(peaks) < 5:
-            continue
-        ibi = np.diff(peaks) / fs
-        bpm = float(60 / np.median(ibi))
-        cv = float(np.std(ibi) / np.mean(ibi))
-        choices.append((abs(bpm-bpm_auto), cv, bpm, peaks, polarity))
+        values = polarity * x
+        local_peaks, _ = signal.find_peaks(values, distance=max(1, int(.25*fs)), prominence=.5*np.std(x))
+        for method, peaks in (("local_peaks", local_peaks),
+                              ("pulse_regions", _pulse_region_peaks(values, fs))):
+            if len(peaks) < 5:
+                continue
+            ibi = np.diff(peaks) / fs
+            bpm = float(60 / np.median(ibi))
+            cv = float(np.std(ibi) / np.mean(ibi))
+            for chosen in candidates:
+                bpm_auto = float(60 * fs / lags[chosen])
+                periodicity = float(acf[chosen])
+                difference = abs(bpm - bpm_auto)
+                multiple = max(bpm, bpm_auto) / min(bpm, bpm_auto)
+                harmonic_disagreement |= abs(multiple - 2) <= .15
+                # TEMPORARILY DISABLED for measurement trials at user's request:
+                # passed = 30 <= bpm <= 240 and difference <= max(5, .1*bpm) and cv <= .25
+                # Restore the line above to require agreement again.
+                passed = 30 <= bpm <= 240 and cv <= .25
+                choices.append((passed, cv, difference, periodicity, bpm, bpm_auto, peaks,
+                                polarity, method, int(lags[chosen])))
     if not choices:
         return _invalid("Không đủ nhịp rõ để kiểm tra khoảng cách nhịp.")
-    difference, cv, bpm, peaks, polarity = min(choices, key=lambda c: (c[0], c[1]))
-    correlation = float(np.corrcoef(x, y)[0, 1])
+    passed, cv, difference, periodicity, bpm, bpm_auto, peaks, polarity, method, lag = min(
+        choices, key=lambda c: (not c[0], c[1], c[2]/max(5, .1*c[4]), -c[3]))
+    correlation = float(np.corrcoef(x, y)[0, 1]) if np.std(y) > 0 else 0.0
     ratio = (rms_red / dc_red) / (rms_ir / dc_ir)
     result = _invalid("")
     result["reasons"] = []
     result["quality"] = {"autocorrelation": periodicity, "red_ir_correlation": correlation,
                          "ibi_cv": cv, "bpm_autocorrelation": bpm_auto, "bpm_difference": difference,
                          "dc_ir": dc_ir, "dc_red": dc_red, "ac_ir_rms": rms_ir, "ac_red_rms": rms_red,
-                         "ratio": float(ratio), "polarity": polarity}
-    if not 30 <= bpm <= 240 or difference > max(5, .1*bpm) or cv > .25:
-        result["reasons"].append("Các cách tính nhịp bất đồng hoặc khoảng nhịp biến thiên; cần kiểm tra waveform/đo lại.")
+                         "ratio": float(ratio), "polarity": polarity,
+                         "bpm_agreement_required": False,
+                         "bpm_peaks": bpm, "peak_method": method, "autocorrelation_lag_samples": lag,
+                         "harmonic_disagreement_seen": bool(harmonic_disagreement)}
+    if not passed:
+        result["reasons"].append("Khoảng nhịp biến thiên hoặc nhịp ngoài phạm vi xử lý; cần kiểm tra waveform/đo lại.")
     else:
         result.update(bpm=bpm, bpm_valid=True)
     # Baseline only. Coefficients have NOT been calibrated to this module/filter/optics.
     spo2 = float(-45.060*ratio*ratio + 30.354*ratio + 94.845)
-    if result["bpm_valid"] and correlation >= .8 and .02 < ratio < 1.84 and 0 < spo2 <= 100:
+    if result["bpm_valid"] and rms_red >= 1 and correlation >= .8 and .02 < ratio < 1.84 and 0 < spo2 <= 100:
         result.update(spo2=spo2, spo2_valid=True)
     else:
         result["reasons"].append("SpO₂ chưa đủ điều kiện kỹ thuật; không ép kết quả vào 95–100%.")
-    result["curve"] = [{"t": float(t), "ir_ac": float(a), "red_ac": float(b)}
-                       for t, a, b in zip(samples["t"], ac_ir, ac_red)]
-    result["peaks"] = [float(samples["t"].iloc[int(i)+trim]) for i in peaks]
-    levels = [pulse_reference(result["bpm"]), oxygen_reference(result["spo2"])]
-    present = [level for level in levels if level is not None]
-    # Missing a channel must never turn a session into a green "normal" result.
-    if present and (len(present) == 2 or any(level != LEVELS[0] for level in present)):
-        result["reference_level"] = max(present, key=LEVELS.index)
+    result["peaks"] = [float(times[int(i)]) for i in peaks]
     return result
 
 

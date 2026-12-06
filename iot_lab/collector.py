@@ -11,6 +11,7 @@ from alerts import validate_event, save_event, dispatch_commands
 from model import validate
 from storage import MongoStore, ConflictError
 from monitoring import Monitor
+from steps import validate_steps, save_steps
 
 log=logging.getLogger("collector")
 
@@ -30,6 +31,7 @@ def configure_callbacks(client, store, monitor, raw_topic=None):
         c.subscribe(topic,qos=1)
         c.subscribe("iot/+/control_ack",qos=1)
         c.subscribe("iot/+/event",qos=1)
+        c.subscribe("iot/+/steps",qos=1)
         log.info("MQTT subscriptions requested for %s and control_ack",topic)
 
     def received(c,u,msg):
@@ -45,6 +47,10 @@ def configure_callbacks(client, store, monitor, raw_topic=None):
                 log.warning("Control ACK could not be saved; retry on next command")
             return
         try:
+            if msg.topic.endswith("/steps"):
+                save_steps(store.db, validate_steps(msg.payload, msg.topic))
+                if msg.qos: c.ack(msg.mid, msg.qos)
+                return
             if msg.topic.endswith("/event"):
                 data=validate_event(msg.payload,msg.topic)
                 ack=save_event(store.db,data)

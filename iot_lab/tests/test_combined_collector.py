@@ -18,7 +18,7 @@ class CombinedCollectorTests(unittest.TestCase):
         configure_callbacks(client, store, monitor, "iot/+/raw")
         client.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
         self.assertEqual({call.args[0] for call in client.subscribe.call_args_list},
-                         {"iot/+/raw", "iot/+/event", "iot/+/control_ack"})
+                         {"iot/+/raw", "iot/+/event", "iot/+/control_ack", "iot/+/steps"})
         event = {"schema_version": 1, "device_id": "esp32-01", "event_id": "sos-123",
                  "revision": 1, "kind": "sos", "state": "active", "uptime_ms": 100,
                  "occurred_at": 0, "command_id": "", "detector": "pendant_sequence_trial_v1"}

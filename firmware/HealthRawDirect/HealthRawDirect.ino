@@ -587,6 +587,7 @@ bool uploadSession(uint32_t budgetStart, uint32_t budgetMs) {
         }
       }
       publishAlert();
+      publishSteps();
       xSemaphoreGive(mqttMutex);
       delay(5);
     }
@@ -630,6 +631,7 @@ void networkTask(void*) {
     if (xSemaphoreTake(mqttMutex,pdMS_TO_TICKS(20))==pdTRUE) {
       networkReady(millis(),1000);
       publishAlert();
+      publishSteps();
       xSemaphoreGive(mqttMutex);
     }
     xSemaphoreTake(alertMutex,portMAX_DELAY);

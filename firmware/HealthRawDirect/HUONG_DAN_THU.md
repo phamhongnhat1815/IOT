@@ -58,7 +58,15 @@ Lệnh SIM chỉ kiểm tra báo động, lưu trữ và mạng, **không kiểm
 
 ## Ngưỡng thử nghiệm
 
-WearableConfig.h: lowG 0.65g, impact 2.5g, tốc độ quay 150 độ/s, thay đổi hướng 45 độ; sau va chạm cần 800ms tương đối đứng yên trong cửa sổ 3 giây. Cửa sổ từ chuyển động đến va chạm 1 giây. Các số này là điểm khởi đầu kỹ thuật do người dùng đồng ý thử, không phải ngưỡng đã được nghiên cứu xác nhận cho vòng cổ.
+Bản v3 giám sát liên tục cả khi đang đi: **gia tốc thấp kéo dài HOẶC xoay nhanh kéo dài → va chạm → bất động liên tục → nghi ngã**. Đã bỏ đứng yên ban đầu, mọi tích phân/ước tính độ hạ và vận tốc.
+
+Ngưỡng thử trong `WearableConfig.h`: A<0,65g liên tục ít nhất 80ms hoặc W>=150 độ/s liên tục ít nhất 80ms; sau khi đạt bằng chứng này cần va chạm A>2,5g ở mẫu sau, trong 1200ms. Tiếp theo cần bất động 800ms liên tục trong cửa sổ 3 giây: abs(A-1g)<0,20g, W<25 độ/s và vector gia tốc không lệch >=0,20g so với lúc bắt đầu bất động. Đây là ngưỡng kỹ thuật chưa kiểm chứng với người/vỏ thật.
+
+Log `stage`: 0=IDLE, 1=MOVEMENT, 2=POST_IMPACT. Không còn `drop_est_m`/`down_est_mps`. Mất mẫu >100ms, dữ liệu lỗi hoặc hết cửa sổ sẽ hủy chuỗi; sau đó tiếp tục giám sát mà không chờ đứng yên. Log 1Hz chưa đủ tái dựng mọi sự kiện; hiệu chỉnh cần mẫu 100Hz có timestamp.
+
+Thử chuỗi chuyển động bằng mô hình/thiết bị có đệm; ghi riêng hoạt động đi bộ, ngồi xuống, đứng lên, quay người, gõ nhẹ, lắc hoặc thả thiết bị. Va chạm đơn lẻ không được tự tạo nghi ngã. Không yêu cầu người thật tự ngã để thử. Ngã mềm/chậm hoặc vẫn cử động sau va chạm vẫn có thể bị bỏ sót; thiết bị bị thả hoặc hộp đung đưa mạnh có thể báo nhầm.
+
+Cập nhật và khởi động lại collector trước khi nạp firmware: backend nhận cả v1, `pendant_still_drop_trial_v2` và `pendant_motion_impact_trial_v3`. Event mới có tiền tố `wm3-`; sự kiện cũ trong NVS giữ phiên bản cũ khi phát lại. Không xóa NVS/flash.
 
 Đồng hồ chờ hủy 6 giây bắt đầu sau khi chuỗi nhận dạng hoàn tất. Hộp đung đưa hoặc bị thả có thể báo nhầm; ngã chậm/trượt có thể bị bỏ sót. Cần ghi các hoạt động thường ngày và hiệu chỉnh. Bộ đệm cảnh báo hữu hạn 32 bản ghi trong NVS (định dạng V3 mã hóa rõ từng trường, chỉ ghi các bản ghi đang chờ); không ghi đè dữ liệu chưa ACK, đầy sẽ báo lỗi và chờ gửi bớt. Xem README.md về giới hạn và hướng nghiên cứu.
 

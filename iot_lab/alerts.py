@@ -38,7 +38,7 @@ def validate_event(payload, topic):
     command = d.get("command_id", "")
     if not isinstance(command, str) or (command and not ID.fullmatch(command)) or (command and revision != 2):
         raise ValueError("invalid command acknowledgement")
-    if d.get("detector") != "pendant_sequence_trial_v1":
+    if d.get("detector") not in ("pendant_sequence_trial_v1", "pendant_still_drop_trial_v2", "pendant_motion_impact_trial_v3"):
         raise ValueError("unknown detector version")
     return {key: d.get(key, "") for key in (
         "schema_version", "device_id", "event_id", "revision", "kind", "state",

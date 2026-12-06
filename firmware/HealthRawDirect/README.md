@@ -44,25 +44,34 @@ MQTT and Wi-Fi configuration stays unchanged. `iot_lab/configure_mqtt_cloud.py` 
 - Emergency interrupts a partial measurement; that RAM session is discarded and a fresh capture can start only after alarm dismissal and backlog ACKs. MAX FIFO gaps/overflow still invalidate raw sessions; raw binary flash layout remains unchanged.
 - Raw session replay retries after a failed bounded 300-second upload pass, without sleeping. Event publish retries every 2 seconds until a matching application ACK; these are retries of one event, not periodic no-fall telemetry.
 
-## Experimental fall detector
+## Experimental fall detector — continuous motion/impact v3
 
-100 Hz sampling, +/-8g accelerometer, +/-1000 degrees/s gyro, hardware low-pass filter. `WearableConfig.h` contains the **user-approved experimental starting values**, not values validated for elderly neck-pendant users:
+100 Hz MPU sampling, +/-8g accelerometer, +/-1000 degrees/s gyro, hardware low-pass filter. Detection runs while stationary or walking; no initial stillness, displacement, speed or altitude estimate is used.
+
+```text
+IDLE (continuous monitoring)
+ → MOVEMENT (sustained low-g OR sustained fast rotation)
+ → POST_IMPACT (separate later impact) → continuous quiet → suspected fall
+```
+
+`WearableConfig.h` contains trial engineering defaults, not validated medical or neck-pendant thresholds:
 
 | Feature | Trial value |
 |---|---|
-| Low acceleration candidate | <0.65g |
-| Impact | >2.5g |
-| Rotation | >150 degrees/s |
-| Orientation change | >=45 degrees |
-| Post-impact stillness acceleration | abs(norm(a)-1g) <0.20g |
-| Post-impact stillness rotation | <25 degrees/s |
-| Candidate-to-impact window | 1000ms |
-| Post-impact window | 3000ms |
-| Continuous stillness required | 800ms |
+| Low acceleration magnitude | <0.65g continuously for >=80 ms |
+| Alternative fast rotation magnitude | >=150 degrees/s continuously for >=80 ms |
+| Qualified motion-to-impact window | <=1200 ms |
+| Impact magnitude on a later sample | >2.5g |
+| Post-impact quiet | abs(acceleration magnitude - 1g) <0.20g; gyro <25 degrees/s; acceleration vector stays within 0.20g of quiet-start vector |
+| Continuous quiet required | >=800 ms within 3000 ms after impact |
 
-Candidate comes from low acceleration, fast rotation OR impact. Impact must occur within the window, then stillness plus either orientation change or peak rotation. Free fall is not mandatory. The six-second user-cancel timer starts AFTER this chain identifies a suspected fall. A gap >100ms resets the chain. After cancellation, a six-second rearm interval prevents the same movement immediately retriggering. This simple first version can miss slow/sliding falls and can mistake a dropped pendant for a fall; it is not a validated protection device.
+Low-g or gyro evidence must be continuous; intermittent short bursts do not add together. An impact sample cannot supply its own motion evidence, so an isolated knock does not qualify. A gap >100 ms, nonfinite input, timeout, cancellation, alarm or explicit reset invalidates the chain. Full zero-g samples are valid. After reset, monitoring resumes without waiting for rest. Quiet after impact is still required; this is distinct from the removed initial-rest condition. Serial stages: 0=IDLE, 1=MOVEMENT, 2=POST_IMPACT; height/speed logs have been removed.
 
-Do not copy waist-mounted dataset thresholds as if they were validated for a hanging pendant. Sources informing the approach (not the numerical trial values): [SisFall](https://www.mdpi.com/1424-8220/17/1/198), [sensor location study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10205068/), [TDK MPU datasheet](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet.pdf). Lifeline uses accelerometer plus barometer, which this hardware does not have: [manufacturer explanation](https://www.lifeline.com/medical-alert-systems/fall-detection/).
+The six-second silent cancellation period and two-second SOS hold remain unchanged. New event IDs start with `wm3-` and use `pendant_motion_impact_trial_v3`. Update/restart the collector before flashing. The backend accepts v1/v2/v3; old queued NVS events retain their original labels and replay safely, with no alarm journal layout change or erase.
+
+This removes the initial-rest barrier to detecting a fall during walking; it does not guarantee every walking fall is recognized. Slow/sliding or soft falls, falls without qualifying low-g/rotation, or continued motion after impact may be missed. A loose pendant, dropping the device, or sufficiently vigorous daily activity can satisfy the same pattern and cause a false alarm. Synthetic tests cover ordinary walking/sitting/knocks but do not establish accuracy in real use. Tune using recordings from the actual enclosure and wearing position.
+
+The low-g → impact → inactivity principle is described by [Analog Devices](https://www.analog.com/en/resources/analog-dialogue/articles/detecting-falls-3-axis-digital-accelerometer.html). The alternative sustained-gyro branch and the thresholds here are trial implementation choices, not a validated reproduction of that article.
 
 ## Persistence and limits
 

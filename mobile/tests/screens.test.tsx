@@ -218,3 +218,16 @@ test('Disconnect clears measurements and returns to the connection screen',async
   expect(screen.getByRole('button',{name:'Kết nối thiết bị'})).toBeTruthy();
   expect(screen.queryByText('76')).toBeNull();
 });
+
+
+test('Real step history preserves missing days and shows stale data and estimated distance',async()=>{
+  data.overview.steps={status:'ready',total:120,updated_at:new Date().toISOString(),history:[null,null,null,null,null,50,120],stale:true,sensor_ok:true,unassigned:2,distance_m:78,step_length_m:0.65};
+  await render(<Health/>,{wrapper});
+  await screen.findByText('76');
+  await fireEvent.press(screen.getByRole('button',{name:'Vận động'}));
+  expect(screen.getByText('120 bước hôm nay')).toBeTruthy();
+  expect(screen.getByText('Dữ liệu chưa được cập nhật gần đây.')).toBeTruthy();
+  expect(screen.getAllByText('—')).toHaveLength(5);
+  expect(screen.getByText(/Quãng đường ước tính: 78 m/)).toBeTruthy();
+  expect(screen.getByText(/2 bước chưa xác định ngày/)).toBeTruthy();
+});

@@ -138,12 +138,12 @@ def create_app(store=None, accounts=None):
         heartbeat = db().monitor_state.find_one({"_id": "worker"})
         notices = list(db().notifications.find({"device_id": device}).sort("created_at", -1).limit(10))
         alerts = list(db().alert_states.find({"device_id": device}).sort("received_at", -1).limit(30))
-        # There is currently NO durable device heartbeat or step firmware contract.
+        # Step snapshots do not establish a durable device heartbeat.
         return {"device_id": device, "device_status": "unknown", "timezone": "Asia/Bangkok",
                 "latest": session_result(device, rows[0]["_id"]) if rows else None,
                 "collector_heartbeat": heartbeat.get("heartbeat") if heartbeat else None,
                 "alerts": [alert_view(r) for r in alerts], "notifications": [public(r) for r in notices],
-                "steps": {"status": "unsupported", "total": None, "updated_at": None},
+                "steps": overview_steps(db(), device),
                 "limits": Monitor(app.state.store).limits()}
 
     @app.get("/v1/devices/{device}/sessions")

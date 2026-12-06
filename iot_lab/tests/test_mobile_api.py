@@ -98,6 +98,20 @@ class MobileApiTests(MobileFixture, unittest.TestCase):
         self.assertIsNone(data['steps']['total'])
         self.assertEqual(data['device_status'],'unknown')
 
+    def test_overview_uses_real_daily_step_snapshots(self):
+        from steps import save_steps
+        day=int((self.now.timestamp()+25200)//86400)
+        save_steps(self.db,{'device_id':'esp32-01','counter_epoch':'0123456789abcdef',
+            'algorithm':'magnitude_rhythm_trial_v1','sensor_ok':True,'unassigned':2,
+            'days':[{'day':day,'total':120}]},self.now)
+        data=self.api('GET','/devices/esp32-01/overview').json()
+        self.assertEqual(data['steps']['status'],'ready')
+        self.assertEqual(data['steps']['total'],120)
+        self.assertEqual(data['steps']['distance_m'],78)
+        self.assertEqual(data['steps']['history'],[None,None,None,None,None,None,120])
+        self.assertEqual(data['device_status'],'unknown')
+        self.assertEqual(self.api('GET','/devices/other/overview',key=OTHER).json()['steps']['status'],'unsupported')
+
     def test_accept_is_idempotent_and_another_caregiver_cannot_take_over(self):
         path='/devices/esp32-01/alerts/event-1/accept'
         self.assertEqual(self.api('POST',path).status_code,200)
@@ -160,6 +174,11 @@ class MobileApiTests(MobileFixture, unittest.TestCase):
         self.assertTrue(complete['complete'])
         self.assertEqual(complete['samples'],1500)
         self.assertEqual(complete['calibration_status'],'unvalidated')
+        self.assertNotIn('quality',complete)
+        self.assertNotIn('window_start_s',complete)
+        self.assertNotIn('window_end_s',complete)
+        self.assertNotIn('bpm_window',complete)
+        self.assertNotIn('spo2_window',complete)
         self.assertIsNotNone(complete['bpm'])
         self.assertEqual(self.api('GET','/devices/esp32-01/overview').json()['latest']['session_id'],'demo-15s')
 

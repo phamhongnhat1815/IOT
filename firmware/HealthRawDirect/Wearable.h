@@ -11,6 +11,7 @@ std::atomic<bool> emergency{false}, captureInterrupted{false}, wearableFault{fal
 std::atomic<bool> mpuHealthy{false};
 std::atomic<uint32_t> mpuLastSample{0};
 std::atomic<int> mpuBusError{-1}, mpuIdentity{-1};
+#include "Steps.h"
 std::atomic<bool> ledTesting{false};
 std::atomic<uint32_t> ledTestStarted{0};
 void writeIndicator(uint8_t pin,bool on,uint8_t activeLevel) {
@@ -79,7 +80,7 @@ void createAlert(const char* kind, bool grace) {
   if (alertJournal.phase==2 || (alertJournal.phase==1 && grace)) { xSemaphoreGive(alertMutex); return; }
   alertJournal.currentQueued=false;
   memset(&alertJournal.current,0,sizeof(AlertRecord));
-  snprintf(alertJournal.current.eventId,40,"%08lx%08lx-%08lx",(unsigned long)esp_random(),(unsigned long)esp_random(),(unsigned long)millis());
+  snprintf(alertJournal.current.eventId,40,"wm3-%08lx%08lx-%08lx",(unsigned long)esp_random(),(unsigned long)esp_random(),(unsigned long)millis());
   snprintf(alertJournal.current.kind,8,"%s",kind);
   snprintf(alertJournal.current.state,12,"%s",grace?"pending":"active");
   alertJournal.current.revision=1;
@@ -148,7 +149,7 @@ void publishAlert() {
   d["event_id"]=record.eventId; d["revision"]=record.revision;
   d["kind"]=record.kind; d["state"]=record.state;
   d["uptime_ms"]=record.uptimeMs; d["occurred_at"]=record.occurredAt;
-  d["command_id"]=record.commandId; d["detector"]="pendant_sequence_trial_v1";
+  d["command_id"]=record.commandId; d["detector"]=alertDetectorVersion(record);
   char payload[640]; serializeJson(d,payload,sizeof(payload));
   lastSend=millis();
   if (mqtt.publish((String("iot/")+DEVICE_ID+"/event").c_str(),payload))
@@ -217,6 +218,7 @@ bool initMpu() {
 }
 void wearableTask(void*) {
   FallDetector detector; detector.config=trialFallConfig();
+  StepDetector stepDetector;
   bool stablePressed=false, rawPrevious=false, holdDone=false;
   uint32_t changed=millis(), pressedAt=0, lastMpuTry=0, lastLog=0;
   uint32_t lastFaultLog=0;
@@ -314,15 +316,18 @@ void wearableTask(void*) {
     }
     if (readOK) {
       mpuLastSample=now;
+      if (phase || justCleared) stepDetector.reset();
+      else observeSteps(stepDetector.update(now,v[0],v[1],v[2]));
       if (justCleared && now-clearedAt>=FALL_CANCEL_MS) justCleared=false;
       if (!phase && !justCleared && detector.update(now,v[0],v[1],v[2],v[3],v[4],v[5])) createAlert("fall",true);
       else if (phase || justCleared) detector.reset();
       if (now-lastLog>=1000) {
         lastLog=now;
-        Serial.printf("IMU g=%.2f,%.2f,%.2f dps=%.1f,%.1f,%.1f stage=%d alarm=%u\n",v[0],v[1],v[2],v[3],v[4],v[5],int(detector.stage),phase);
+        Serial.printf("IMU g=%.2f,%.2f,%.2f dps=%.1f,%.1f,%.1f stage=%d alarm=%u\n",
+                      v[0],v[1],v[2],v[3],v[4],v[5],int(detector.stage),phase);
       }
     } else {
-      if (attemptedRead || now-mpuLastSample.load()>100) detector.reset();
+      if (attemptedRead || now-mpuLastSample.load()>100) { detector.reset(); stepDetector.reset(); }
       if (now-mpuLastSample.load()>100 && now-lastFaultLog>=5000) {
         lastFaultLog=now;
         Serial.printf("MPU ERROR: addr=0x%02X bus=%d WHO_AM_I=%d age_ms=%lu; SOS van hoat dong.\n",
@@ -346,6 +351,7 @@ void startWearable() {
     Serial.println("ERROR: wearable task resources"); while(true) delay(1000);
   }
   loadAlerts();
+  initSteps();
   emergency=alertJournal.phase!=0; graceStarted=millis();
   scanWearableBus();
   mpuHealthy=initMpu();

@@ -4,7 +4,7 @@ Giao diện người dùng ngày 05/12/2026: cả 5 tab dùng nội dung ngắn 
 
 Giao diện mới nhất: xem [bố cục, ảnh so sánh và kiểm tra của bản làm mới](UI_REFRESH.md). Bản này dùng thẻ chỉ số có điểm nhấn, menu nổi và nhóm biểu mẫu rõ hơn; các chức năng hiện có được giữ lại.
 
-Ứng dụng React Native/Expo viết bằng TypeScript, dành cho người thân theo dõi thiết bị. Đây là app native, không phải WebView bọc Streamlit. Không có GPS. Firmware, thuật toán BPM/SpO₂, ngưỡng chất lượng và collector hiện có không bị sửa.
+Ứng dụng React Native/Expo viết bằng TypeScript, dành cho người thân theo dõi thiết bị. Đây là app native, không phải WebView bọc Streamlit. Không có GPS. Thuật toán BPM/SpO₂ và ngưỡng chất lượng được giữ nguyên; collector nhận thêm bản tin bước chân từ ESP32.
 
 ## Đã triển khai
 
@@ -14,7 +14,7 @@ Giao diện mới nhất: xem [bố cục, ảnh so sánh và kiểm tra của b
 - SOS/nghi ngã: xem sự cố, tiếp nhận theo danh tính được backend cấp, kết thúc với kết quả đã liên hệ/đã hỗ trợ/báo nhầm. Tiếp nhận và kết thúc không tự tắt còi. Nút **Tắt còi** riêng cho phép người ở cạnh hỗ trợ ngay gửi yêu cầu; nếu chưa ở cạnh thì không bấm và giữ còi để thu hút trợ giúp.
 - Lịch đo: thêm, sửa, bật/tắt, xóa; tiếp tục dùng `Monitor` và collector hiện có. Xem thông báo nhắc đo/bỏ lịch/vượt ngưỡng và đánh dấu đã đọc. Ngưỡng vẫn cấu hình trên web.
 - Quyền xem thiết bị bằng mã riêng cho từng người thân, danh sách thiết bị được backend cho phép. Mã lưu bằng SecureStore trên Android. Chưa có đăng ký/quên mật khẩu/ghép QR công khai.
-- Khung đếm bước hiện trạng thái chưa có dữ liệu: API trả `unsupported`, `total: null`; không có thuật toán đếm bước hay endpoint nhận số bước từ firmware.
+- Đếm bước từ MPU trên ESP32: firmware → MQTT `/steps` → collector → API → Tổng quan/Sức khỏe. Số bước hôm nay, lịch sử 7 ngày (ngày thiếu là `null`), thời điểm máy chủ nhận và quãng đường ước tính. Chưa có bản tin thật thì API vẫn trả `unsupported`, `total: null`. Thuật toán thử nghiệm, chưa xác nhận độ chính xác trên người đeo.
 - Đăng ký thông báo đẩy trên điện thoại, worker gửi qua Expo Push có hàng đợi MongoDB, retry/expiry, kiểm tra ticket/receipt. Mặc định tắt, cần cấu hình Expo/FCM và chạy worker riêng. Chưa kiểm chứng gửi tới điện thoại thật.
 
 ## 1. Xem thử ngay, chưa cần ESP32 hay MongoDB
@@ -126,19 +126,19 @@ Collection thêm: `mobile_care_cases`, `mobile_push_tokens`, `mobile_push_jobs`,
 
 Tài liệu: https://docs.expo.dev/push-notifications/push-notifications-setup/ và https://docs.expo.dev/push-notifications/sending-notifications/.
 
-## 5. Bàn giao cho bạn làm firmware bước chân
+## 5. Bước chân từ thiết bị đeo
 
-App chưa dùng cảm biến bước chân của điện thoại. Nguồn dự kiến là MPU trên ESP32; không thêm thuật toán và không đổi firmware trong lần này.
+Đã thêm `StepDetector.h` và `Steps.h`; app không dùng cảm biến bước chân của điện thoại. Chi tiết thuật toán, giao thức, giới hạn và cách thử: [đếm bước và thuật toán ngã hiện tại](../docs/BUOC_CHAN_VA_THUAT_TOAN_NGA.md).
 
-Điểm tích hợp sau nằm ở `mobile_api.py`, trường `steps` trong endpoint overview. Frontend đã có kiểu dữ liệu và khu vực hiển thị. Trước khi tích hợp cần chốt với firmware/backend:
-
-- Counter là lũy kế theo khoảng thời gian nào; ngày UTC+7, thời gian đo thực tế và trường hợp đồng hồ chưa đồng bộ.
-- ID bản tin, số thứ tự và boot/counter epoch để tránh cộng trùng khi replay hoặc reset. Không cộng mù mọi bản tin gửi lại.
-- Lưu bền vững, chuyển ngày, reset và gửi lại offline; không ghi flash theo từng bước.
-- API mở rộng `status: ready`, `total`, `updated_at`, `history` và ngày tương ứng. Hiện `ready` chưa nằm trong hợp đồng đang chạy, cần cập nhật type/validator cùng nhau khi triển khai.
-- Đo sai số đi bộ/đứng yên/lắc thiết bị ở đúng vị trí đeo. Chưa có kiểm chứng độ chính xác bước chân.
-
-Không thay `unsupported` bằng số ngẫu nhiên để demo dữ liệu thật. Chế độ minh họa chỉ dùng dữ liệu trong `src/demo.ts`.
+- Nạp lại firmware; chạy collector mới và API mới, rồi build/cập nhật app. Không cần chạy Streamlit.
+- Broker cần cho ESP32 publish `iot/<device_id>/steps`, collector subscribe `iot/+/steps`. Giữ quyền của raw/ACK/SOS/lịch hiện có.
+- MongoDB: cho collector ghi `step_days`, `step_devices`; API đọc hai collection này. Bản này chưa nối vào collection `device_daily_steps` mà báo cáo Zalo cũ sử dụng.
+- Counter lũy kế theo ngày UTC+7 và `counter_epoch` bền vững. Backend lấy giá trị lớn nhất cho mỗi ngày/epoch rồi cộng các epoch; gửi trùng/gửi cũ không tăng lại tổng. Ngày chưa có dữ liệu giữ `null`.
+- NVS checkpoint theo chu kỳ khoảng 30 giây, chỉ ghi khi thay đổi và trước khi publish. Reset đột ngột có thể mất bước từ sau checkpoint cuối; tác vụ mạng bị chặn có thể kéo dài chu kỳ này. Không ghi flash theo từng bước.
+- Giữ 8 bucket ngày trên thiết bị để gửi lại offline; ngày cũ bị thay thế khi bucket được dùng lại sau 8 ngày. Backend giữ các ngày đã nhận. Không cam kết thu hồi dữ liệu chưa gửi sau thời gian offline dài hơn bộ đệm.
+- Bước trước khi đồng bộ giờ được giữ riêng ở `unassigned`, không tự gán vào hôm nay. Lùi đồng hồ qua ngày đã có cũng chuyển các bước phát sinh vào nhóm này.
+- `distance_m = total × 0.65`: giả định độ dài **mỗi bước**, không phải quãng đường đo bằng định vị. Hệ số thử nằm trong `iot_lab/steps.py`; cần hiệu chỉnh bằng quãng đường biết trước cho người đeo.
+- `stale` khi máy chủ quá 120 giây chưa nhận bản tin; `sensor_ok` báo trạng thái MPU tại lần gửi. Các trường này không biến trạng thái toàn thiết bị thành online đã xác minh.
 
 ## 6. Kiểm thử và giới hạn bàn giao
 
@@ -163,4 +163,4 @@ Lần chỉnh giao diện ngày 04/12/2026: TypeScript, ESLint, 5 test client AP
 
 Chưa kiểm chứng: giao diện tương tác/hiển thị trên Android thật, APK native, SecureStore trên máy thật, push qua FCM/Expo thực tế, kết nối với ESP32 và MongoDB đang vận hành. Preview và test thành phần không thay thế kiểm thử trên điện thoại.
 
-Trước báo cáo: thử trên đúng APK và điện thoại sẽ dùng, thêm thiết bị thứ hai, kiểm tra mạng API, quyền thông báo, SOS thật, nhận khi app ở nền, tiếp nhận/kết thúc, lịch đo và mất mạng. Đếm bước chỉ giới thiệu là đang chờ firmware.
+Trước báo cáo: thử trên đúng APK và điện thoại sẽ dùng, thêm thiết bị thứ hai, kiểm tra mạng API, quyền thông báo, SOS thật, nhận khi app ở nền, tiếp nhận/kết thúc, lịch đo và mất mạng. Đếm bước đã có thuật toán thử nghiệm; cần đối chiếu bước thực trước khi báo cáo độ chính xác.

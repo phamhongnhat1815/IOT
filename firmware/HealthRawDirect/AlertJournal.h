@@ -12,6 +12,12 @@ struct AlertRecord {
   uint32_t revision, uptimeMs;
   int64_t occurredAt;
 };
+// New IDs carry the detector generation without changing the V3 NVS layout.
+// Replayed legacy records keep their original detector label and content digest.
+inline const char* alertDetectorVersion(const AlertRecord& record) {
+  if (!strncmp(record.eventId,"wm3-",4)) return "pendant_motion_impact_trial_v3";
+  return !strncmp(record.eventId,"sd2-",4)?"pendant_still_drop_trial_v2":"pendant_sequence_trial_v1";
+}
 struct AlertJournal {
   uint32_t magic;
   uint8_t count, phase;

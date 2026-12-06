@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from frames import frames
-from physiology import analyze
+from physiology import analyze, VERSION as ANALYSIS_VERSION
 
 # Bangkok has no daylight saving time; fixed offset also works on Windows without tzdata.
 LOCAL = timezone(timedelta(hours=7), "Asia/Bangkok")
@@ -108,7 +108,7 @@ class Monitor:
             device, session = group["_id"]["device"], group["_id"]["session"]
             key = identity(device, session)
             old = self.db.session_summaries.find_one({"_id": key})
-            if old and old.get("packet_count") == group["count"] and old.get("last_received") == group["last"]:
+            if old and old.get("analysis_version") == ANALYSIS_VERSION and old.get("packet_count") == group["count"] and old.get("last_received") == group["last"]:
                 continue
             packets = list(self.db.raw_inbox.find({"meta.device_id": device, "session_id": session}))
             samples, temps, info = frames(packets)
@@ -117,6 +117,7 @@ class Monitor:
                 "_id": key, "device_id": device, "session_id": session,
                 "first_received": group["first"], "last_received": group["last"],
                 "packet_count": group["count"], "complete": info["complete"],
+                "analysis_version": ANALYSIS_VERSION,
                 "good": result["bpm_valid"] and result["spo2_valid"], "reasons": result["reasons"]}, upsert=True)
             if info["complete"]:
                 for channel, value, rule in exceeded(result, limits):

@@ -53,6 +53,100 @@ static void testJournalCodec() {
   j.pending[0]=j.current; j.count=1;
   assert(!encodeAlertJournal(j,wire,sizeof(wire))); // Never publish a pending grace record as a confirmed event.
 }
+
+struct Trace {
+  FallDetector d;
+  uint32_t now=0;
+  Trace(uint32_t start=0):now(start) { d.config=trialFallConfig(); }
+  bool sample(float ax=0,float ay=0,float az=1,float gx=0,float gy=0,float gz=0,unsigned dt=10) {
+    now+=dt; return d.update(now,ax,ay,az,gx,gy,gz);
+  }
+  void rest(unsigned ms=1100,float x=0,float y=0,float z=1) {
+    for(unsigned t=0;t<ms;t+=10) assert(!sample(x,y,z));
+  }
+  void walk(unsigned ms=3000) {
+    for(unsigned t=0;t<ms;t+=10) assert(!sample(0,0,1+.25f*sinf(t*.01256637f),0,35,0));
+  }
+  void motion(float a=.4f,float gyro=0,unsigned ms=100) {
+    for(unsigned t=0;t<ms;t+=10) assert(!sample(0,0,a,0,gyro,0));
+    assert(d.stage==FallDetector::MOVEMENT);
+  }
+  void impact() { assert(!sample(0,0,3)); }
+  void finish(float x=0,float y=0,float z=1) {
+    assert(d.stage==FallDetector::POST_IMPACT);
+    rest(800,x,y,z); assert(sample(x,y,z));
+    assert(d.stage==FallDetector::IDLE); assert(!sample(x,y,z));
+  }
+};
+static void testFallSequences() {
+  assert(trialFallConfig().valid());
+  // No initial rest, including startup in motion and genuine zero-g.
+  { Trace t; t.motion(); t.impact(); t.finish(); }
+  { Trace t; t.walk(); t.motion(); t.impact(); t.finish(); }
+  { Trace t; t.walk(); t.motion(1,180); t.impact(); t.finish(); }
+  { Trace t; t.motion(0); t.impact(); t.finish(); }
+  // Sensor orientation need not be earth-up or match the final resting pose.
+  { Trace t; for(int i=0;i<10;i++) assert(!t.sample(.4f,0,0));
+    assert(!t.sample(3,0,0)); t.finish(1,0,0); }
+  // Ordinary walking, sitting down, rotation alone and isolated knocks don't alert.
+  { Trace t; t.walk(20000); t.rest(); }
+  { Trace t; for(int i=0;i<50;i++) assert(!t.sample(0,0,.8f,0,60,0));
+    assert(!t.sample(0,0,1.8f)); t.rest(); }
+  { Trace t; t.impact(); t.rest(); }
+  { Trace t; assert(!t.sample(0,0,3,0,200,0)); t.rest(); }
+  { Trace t; t.motion(1,180); t.rest(2500); t.impact(); t.rest(); }
+  // Brief/interrupted evidence must not accumulate across quiet intervals.
+  { Trace t; for(int i=0;i<8;i++) assert(!t.sample(0,0,.4f)); t.impact(); t.rest(); }
+  { Trace t; for(int i=0;i<4;i++) assert(!t.sample(0,0,.4f));
+    assert(!t.sample()); for(int i=0;i<5;i++) assert(!t.sample(0,0,.4f)); t.impact(); t.rest(); }
+  { Trace t; for(int i=0;i<8;i++) assert(!t.sample(0,0,1,0,180,0)); t.impact(); t.rest(); }
+  // Expired candidates, stale input, reset and nonfinite values cannot qualify an impact.
+  { Trace t; t.motion(); t.rest(1250); t.impact(); t.rest(); }
+  { Trace t; t.motion(); assert(!t.sample(0,0,3,0,0,0,110)); t.rest(); }
+  { Trace t; t.motion(); t.d.reset(); t.impact(); t.rest(); }
+  for(unsigned field=0;field<6;field++) {
+    Trace t; t.motion(); float v[6]={0,0,1,0,0,0}; v[field]=NAN;
+    assert(!t.sample(v[0],v[1],v[2],v[3],v[4],v[5])); t.impact(); t.rest();
+  }
+  { Trace t; assert(!t.sample(0,0,INFINITY)); t.impact(); t.rest(); }
+  // Quiet must be continuous, end within the window, and have a stable vector.
+  { Trace t; t.motion(); t.impact();
+    for(int i=0;i<310;i++) assert(!t.sample(0,0,1,0,40,0)); t.rest(); }
+  { Trace t; t.motion(); t.impact(); t.rest(500);
+    assert(!t.sample(0,0,1,0,40,0)); t.finish(); }
+  { Trace t; t.motion(); t.impact();
+    for(int i=0;i<250;i++) assert(!t.sample(0,0,1,0,40,0)); t.rest(); }
+  { Trace t; t.motion(); t.impact();
+    for(int i=0;i<310;i++) assert(!t.sample(i%2?1:0,0,i%2?0:1)); t.rest(); }
+  { Trace t; t.motion(); t.impact(); t.rest(500);
+    assert(!t.sample(0,0,1,0,0,0,110)); t.rest(); }
+  // Duplicate timestamps cannot advance either evidence or quiet timers.
+  { Trace t; assert(!t.sample(0,0,.4f));
+    for(int i=0;i<100;i++) assert(!t.sample(0,0,.4f,0,0,0,0)); t.impact(); t.rest(); }
+  { Trace t; t.motion(); t.impact(); assert(!t.sample());
+    for(int i=0;i<100;i++) assert(!t.sample(0,0,1,0,0,0,0));
+    t.rest(790); assert(t.sample()); }
+  // Exact window and elapsed-time wrap behavior.
+  { Trace t; t.motion(); t.rest(1180); t.impact(); t.finish(); }
+  { Trace t(UINT32_MAX-50); t.motion(); t.impact(); t.finish(); }
+  { Trace t(UINT32_MAX-500); t.motion(); t.impact(); t.finish(); }
+  { Trace t; t.d.config=FallConfig{}; t.rest(); t.impact(); t.rest(); }
+  { auto c=trialFallConfig(); c.motionWindowMs=3000; assert(!c.valid());
+    c=trialFallConfig(); c.lowMs=0; assert(!c.valid());
+    c=trialFallConfig(); c.lowG=1; assert(!c.valid()); }
+  // Generation labels survive NVS round trip for all three firmware versions.
+  for(const char* id:{"fall-0","sd2-123","wm3-123"}) {
+    AlertJournal j{}; j.magic=ALERT_MAGIC; j.phase=2; j.current=testRecord();
+    strcpy(j.current.eventId,id); j.pending[0]=j.current; j.count=1;
+    uint8_t out[ALERT_READ_MAX]; auto n=encodeAlertJournal(j,out,sizeof(out));
+    AlertJournal recovered{}; assert(n && decodeAlertJournal(out,n,recovered));
+    const char* label=!strncmp(id,"wm3-",4)?"pendant_motion_impact_trial_v3":
+      !strncmp(id,"sd2-",4)?"pendant_still_drop_trial_v2":"pendant_sequence_trial_v1";
+    assert(!strcmp(alertDetectorVersion(recovered.current),label));
+    assert(!strcmp(alertDetectorVersion(recovered.pending[0]),label));
+  }
+}
+
 int main() {
   testJournalCodec();
   assert(!strcmp(mpuModelName(0x68),"MPU6050"));
@@ -60,27 +154,5 @@ int main() {
   assert(!strcmp(mpuModelName(0x70),"MPU6500"));
   assert(mpuHasAccelFilter(116) && !mpuHasAccelFilter(0x68));
   assert(!mpuModelName(0x00) && !mpuModelName(0xff));
-  FallDetector d; d.config=trialFallConfig();
-  assert(d.config.valid());
-  // Normal gravity at rest and a slow tilt must not become a fall.
-  for(unsigned t=0;t<1000;t+=10) assert(!d.update(t,0,0,1,0,0,0));
-  for(unsigned t=1000;t<2000;t+=10) assert(!d.update(t,.7,0,.7,0,15,0));
-  // A single impact followed by unchanged orientation and no rotation is not enough.
-  d.reset(); d.update(2000,0,0,1,0,0,0);
-  assert(!d.update(2010,0,0,3,0,0,0));
-  for(unsigned t=2020;t<5500;t+=10) assert(!d.update(t,0,0,1,0,0,0));
-  // Complete chain: reduced gravity, impact/rotation, then changed orientation + stillness.
-  d.reset(); d.update(6000,0,0,1,0,0,0);
-  assert(!d.update(6010,0,0,.4,0,180,0));
-  assert(!d.update(6020,3,0,0,0,180,0));
-  bool detected=false;
-  for(unsigned t=6030;t<=6900;t+=10) detected=d.update(t,1,0,0,0,0,0)||detected;
-  assert(detected);
-  // Late impact or a sampling gap cannot complete a stale chain.
-  d.reset(); d.update(7000,0,0,1,0,0,0); d.update(7010,0,0,.4,0,180,0);
-  for(unsigned t=7020;t<8300;t+=10) assert(!d.update(t,0,0,1,0,0,0));
-  d.update(9000,1,0,3,0,0,0);
-  for(unsigned t=10000;t<11000;t+=10) assert(!d.update(t,1,0,0,0,0,0));
-  // Incomplete config is disabled and bad sensor data invalidates temporal state.
-  d.config=FallConfig{}; assert(!d.update(12000,0,0,3,0,200,0));
+  testFallSequences();
 }

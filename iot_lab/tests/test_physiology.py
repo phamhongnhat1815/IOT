@@ -3,9 +3,10 @@ import unittest
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from physiology import analyze, estimate_ppg, temperature_summary, pulse_reference, oxygen_reference
+from physiology import analyze, estimate_ppg, temperature_summary, pulse_reference, oxygen_reference, _pulse_region_peaks
 
 
 def waveform(bpm=80, ratio=.5, fs=100, seconds=15, invert=False):
@@ -30,12 +31,69 @@ class PhysiologyTests(unittest.TestCase):
                 self.assertAlmostEqual(result['bpm'], bpm, delta=2)
                 self.assertTrue(raw.equals(before))
 
+    def test_secondary_pulse_peaks_do_not_double_the_known_rate(self):
+        for inverse in (False,True):
+            for secondary in (.25,.4,.55):
+                with self.subTest(inverse=inverse,secondary=secondary):
+                    raw,info=waveform(bpm=60)
+                    phase=raw['t'].to_numpy()%1
+                    wave=np.exp(-.5*((phase-.2)/.055)**2)+secondary*np.exp(-.5*((phase-.52)/.05)**2)
+                    if inverse: wave=-wave
+                    raw['ir']=80000+2000*wave
+                    raw['red']=70000+875*wave
+                    result=estimate_ppg(raw,info)
+                    self.assertTrue(result['bpm_valid'],result['reasons'])
+                    self.assertAlmostEqual(result['bpm'],60,delta=2)
+                    q=result['quality']['bpm_window']
+                    self.assertEqual(q['peak_method'],'pulse_regions')
+                    self.assertLessEqual(q['ibi_cv'],.25)
+                    self.assertLessEqual(q['bpm_difference'],max(5,.1*result['bpm']))
+
+    def test_pulse_regions_are_not_forced_to_an_autocorrelation_period(self):
+        fs=100;t=np.arange(800)/fs
+        wave=np.sin(2*np.pi*2*t)
+        peaks=_pulse_region_peaks(wave,fs)
+        self.assertGreaterEqual(len(peaks),14)
+        self.assertAlmostEqual(60/np.median(np.diff(peaks)/fs),120,delta=1)
+        self.assertEqual(len(_pulse_region_peaks(np.zeros(800),fs)),0)
+
+    def test_fast_and_slow_rates_are_not_automatically_halved_or_doubled(self):
+        for rate in (45,52,105,120,200):
+            raw,info=waveform(bpm=rate)
+            result=estimate_ppg(raw,info)
+            self.assertTrue(result['bpm_valid'],result['reasons'])
+            self.assertAlmostEqual(result['bpm'],rate,delta=3)
+
+    def test_unresolved_double_peak_signal_is_still_rejected(self):
+        raw,info=waveform(bpm=60)
+        phase=raw['t'].to_numpy()%1
+        wave=np.exp(-.5*((phase-.2)/.055)**2)+.7*np.exp(-.5*((phase-.52)/.05)**2)
+        raw['ir']=80000+2000*wave;raw['red']=70000+875*wave
+        result=estimate_ppg(raw,info)
+        self.assertFalse(result['bpm_valid'])
+        self.assertIsNone(result['bpm']);self.assertIsNone(result['spo2'])
+
+    def test_trial_accepts_peak_bpm_without_agreement_but_keeps_quality_gates(self):
+        raw,info=waveform(bpm=90)
+        t=raw['t'].to_numpy()
+        wave=np.sin(2*np.pi*1.5*t)*(1+.6*np.cos(2*np.pi*.75*t))
+        raw['ir']=80000+1200*wave;raw['red']=70000+525*wave
+        result=estimate_ppg(raw,info)
+        self.assertTrue(result['bpm_valid'],result['reasons'])
+        q=result['quality']['bpm_window']
+        self.assertFalse(q['bpm_agreement_required'])
+        self.assertGreater(q['bpm_difference'],max(5,.1*q['bpm_peaks']))
+        self.assertLessEqual(q['ibi_cv'],.25)
+        self.assertGreaterEqual(q['autocorrelation'],.5)
+        self.assertEqual(result['bpm'],q['bpm_peaks'])
+        self.assertNotAlmostEqual(result['bpm'],(q['bpm_peaks']+q['bpm_autocorrelation'])/2)
+
     def test_ratio_and_spo2_are_estimates_not_clinical_validation(self):
         raw, info = waveform(ratio=.5)
         result = estimate_ppg(raw, info)
         self.assertTrue(result['spo2_valid'])
-        self.assertAlmostEqual(result['quality']['ratio'], .5, places=5)
-        self.assertAlmostEqual(result['spo2'], 98.757, places=2)
+        self.assertAlmostEqual(result['quality']['spo2_window']['ratio'], .5, delta=.001)
+        self.assertAlmostEqual(result['spo2'], 98.757, delta=.01)
         self.assertEqual(result['calibration_status'], 'unvalidated')
         self.assertIsNone(result['clinical_level'])
 
@@ -69,6 +127,93 @@ class PhysiologyTests(unittest.TestCase):
         self.assertTrue(result['bpm_valid'])
         self.assertIsNone(result['spo2'])
         self.assertIsNone(result['reference_level'])
+
+    def test_window_is_full_eight_seconds_and_uses_one_aligned_pair_of_channels(self):
+        raw, info = waveform()
+        result = estimate_ppg(raw, info)
+        q = result['quality']['spo2_window']; fs = info['rate']
+        self.assertEqual(q['window_samples'], 800)
+        self.assertAlmostEqual(q['window_end_s'] - q['window_start_s'], 8)
+        self.assertEqual(result['quality']['windows_evaluated'], 12)
+        self.assertGreaterEqual(q['window_start_s'], .75)
+        self.assertLessEqual(q['window_end_s'], 14.25)
+        first = round(q['window_start_s'] * fs); stop = first + 800
+        dc = {}; rms = {}
+        for channel in ('ir','red'):
+            values = raw[channel].to_numpy()
+            filtered = signal.sosfiltfilt(signal.butter(3,[.5,5],btype='bandpass',fs=fs,output='sos'),signal.detrend(values))
+            dc[channel] = float(values[first:stop].mean())
+            rms[channel] = float(np.sqrt(np.mean(filtered[first:stop]**2)))
+        expected_ratio = (rms['red']/dc['red'])/(rms['ir']/dc['ir'])
+        self.assertAlmostEqual(q['ratio'], expected_ratio, places=12)
+        pulse = result['quality']['bpm_window']
+        self.assertTrue(all(pulse['window_start_s'] <= t < pulse['window_end_s'] for t in result['peaks']))
+        self.assertEqual(len(result['curve']), len(raw))
+
+    def test_clean_middle_is_selected_despite_noisy_ends(self):
+        raw, info = waveform()
+        rng = np.random.default_rng(624)
+        disturbed = (raw['t'] < 3) | (raw['t'] >= 12)
+        for channel in ('ir','red'):
+            raw.loc[disturbed,channel] += rng.normal(0,12000,disturbed.sum())
+        before = raw.copy(deep=True)
+        result = estimate_ppg(raw, info)
+        self.assertTrue(result['bpm_valid'], result['reasons'])
+        self.assertTrue(result['spo2_valid'], result['reasons'])
+        self.assertAlmostEqual(result['bpm'],80,delta=2)
+        self.assertGreaterEqual(result['quality']['bpm_window']['window_start_s'],2.5)
+        self.assertLessEqual(result['quality']['bpm_window']['window_end_s'],12.5)
+        self.assertTrue(raw.equals(before))
+
+    def test_bpm_and_oxygen_choose_independent_windows(self):
+        raw, info = waveform()
+        baseline = estimate_ppg(raw,info)
+        rng = np.random.default_rng(624)
+        disturbed = raw['t'] < 5
+        raw.loc[disturbed,'red'] += rng.normal(0,7000,disturbed.sum())
+        result = estimate_ppg(raw,info)
+        self.assertTrue(result['bpm_valid']); self.assertTrue(result['spo2_valid'])
+        pulse = result['quality']['bpm_window']; oxygen = result['quality']['spo2_window']
+        # Altering only RED must not move the chosen BPM window.
+        self.assertEqual(pulse['window_start_s'],baseline['quality']['bpm_window']['window_start_s'])
+        self.assertNotEqual(pulse['window_start_s'],oxygen['window_start_s'])
+        self.assertLess(pulse['red_ir_correlation'],.8)
+        self.assertGreaterEqual(oxygen['red_ir_correlation'],.8)
+        self.assertAlmostEqual(result['bpm'],80,delta=2)
+        ratio=oxygen['ratio']
+        self.assertAlmostEqual(result['spo2'],-45.060*ratio**2+30.354*ratio+94.845,places=10)
+        self.assertEqual(result['reasons'],[])
+        self.assertEqual(result['reference_level'],'Bình thường')
+        self.assertTrue(all(pulse['window_start_s'] <= t < pulse['window_end_s'] for t in result['peaks']))
+
+    def test_oxygen_failure_does_not_remove_independently_valid_bpm(self):
+        raw,info=waveform()
+        raw['red']=70000+800*np.sin(2*np.pi*1.9*raw['t'])
+        result=estimate_ppg(raw,info)
+        self.assertTrue(result['bpm_valid'])
+        self.assertIsNotNone(result['quality']['bpm_window'])
+        self.assertFalse(result['spo2_valid'])
+        self.assertIsNone(result['quality']['spo2_window'])
+        self.assertEqual(result['quality']['windows_spo2_valid'],0)
+        self.assertIsNone(result['reference_level'])
+
+    def test_no_good_window_keeps_missing_values_and_no_selected_window(self):
+        raw, info = waveform()
+        rng = np.random.default_rng(901)
+        for channel, baseline in (('ir',80000),('red',70000)):
+            raw[channel] = baseline + rng.normal(0,1000,len(raw))
+        result = estimate_ppg(raw,info)
+        self.assertIsNone(result['bpm']); self.assertIsNone(result['spo2'])
+        self.assertEqual(result['quality']['windows_bpm_valid'],0)
+        self.assertIsNone(result['quality']['bpm_window'])
+        self.assertIsNone(result['quality']['spo2_window'])
+        self.assertTrue(result['reasons'])
+
+    def test_eight_seconds_without_filter_context_is_not_silently_shortened(self):
+        raw, info = waveform(seconds=8)
+        result = estimate_ppg(raw,info)
+        self.assertFalse(result['bpm_valid'])
+        self.assertIn('biên bộ lọc',result['reasons'][0])
 
     def test_temperature_median_keeps_outlier_visible_and_deduplicates(self):
         temps = pd.DataFrame({'temperature_at_ms': list(range(15))+[0],

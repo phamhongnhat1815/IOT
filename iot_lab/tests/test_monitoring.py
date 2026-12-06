@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import mongomock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,6 +27,24 @@ class MonitoringTests(unittest.TestCase):
         self.client = Mock()
         self.client.is_connected.return_value = True
         self.client.publish.return_value.is_published.return_value = True
+
+    def test_analysis_upgrade_refreshes_cached_summary_without_new_packets(self):
+        from physiology import analyze, VERSION
+        packets=demo.packets()
+        self.db.raw_inbox.insert_many(packets)
+        key=identity('demo','demo-15s')
+        self.db.session_summaries.insert_one({'_id':key,'device_id':'demo','session_id':'demo-15s',
+            'packet_count':len(packets),'last_received':max(p['ts'] for p in packets),
+            'analysis_version':'ppg-independent-windows-v3','good':False})
+        with patch('monitoring.analyze',wraps=analyze) as analysis:
+            self.monitor.scan_sessions(self.due)
+            analysis.assert_called_once()
+            summary=self.db.session_summaries.find_one({'_id':key})
+            self.assertEqual(summary['analysis_version'],VERSION)
+            self.assertTrue(summary['good'])
+            self.monitor.scan_sessions(self.due)
+            analysis.assert_called_once()
+        self.assertEqual(self.db.raw_inbox.count_documents({}),len(packets))
 
     def test_due_deduplicates_and_requires_device_ack(self):
         self.monitor.schedule_tick(self.due)

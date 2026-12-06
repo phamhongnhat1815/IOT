@@ -2,65 +2,77 @@
 #include <math.h>
 #include <stdint.h>
 
-// Units: acceleration in g, angular speed in degrees/second, time in ms.
-// Deliberately unconfigured: neck-pendant thresholds have not been agreed/calibrated.
+// Trial continuous detector: sustained low-g OR fast rotation, then impact,
+// then quiet. No initial rest, altitude, velocity or displacement integration.
+// Inputs: specific force in g, angular rates in deg/s, monotonic millis().
 struct FallConfig {
-  float lowG = NAN, impactG = NAN, rotationDps = NAN, tiltDeg = NAN;
-  float stillAccelG = NAN, stillGyroDps = NAN;
-  uint32_t impactWindowMs = 0, settleWindowMs = 0, stillMs = 0;
+  float lowG=NAN, impactG=NAN, rotationDps=NAN;
+  float stillAccelG=NAN, stillGyroDps=NAN;
+  uint32_t lowMs=0, rotationMs=0, motionWindowMs=0, settleWindowMs=0, stillMs=0;
   bool valid() const {
-    return isfinite(lowG) && lowG > 0 && lowG < 1 && isfinite(impactG) && impactG > 1 &&
-      isfinite(rotationDps) && rotationDps > 0 && isfinite(tiltDeg) && tiltDeg > 0 && tiltDeg <= 180 &&
-      isfinite(stillAccelG) && stillAccelG > 0 && isfinite(stillGyroDps) && stillGyroDps > 0 &&
-      impactWindowMs > 0 && settleWindowMs >= stillMs && stillMs > 0;
+    return positive(lowG) && lowG<1 && positive(impactG) && impactG>1 &&
+      positive(rotationDps) && positive(stillAccelG) && stillAccelG<1 && positive(stillGyroDps) &&
+      lowMs>0 && rotationMs>0 && lowMs<=motionWindowMs && rotationMs<=motionWindowMs &&
+      motionWindowMs>0 && motionWindowMs<=2000 &&
+      stillMs>0 && settleWindowMs>=stillMs && settleWindowMs<=10000;
   }
+ private:
+  static bool positive(float v) { return isfinite(v) && v>0; }
 };
 
 class FallDetector {
  public:
   FallConfig config;
-  enum Stage { IDLE, MOVEMENT, POST_IMPACT } stage = IDLE;
-  void reset() { stage = IDLE; baseline = false; stillTracking = false; }
-  bool update(uint32_t now, float ax, float ay, float az, float gx, float gy, float gz) {
-    if (!config.valid()) { reset(); return false; }
-    float a = sqrtf(ax*ax + ay*ay + az*az), w = sqrtf(gx*gx + gy*gy + gz*gz);
-    if (!isfinite(a) || !isfinite(w) || a < 0.001f) { reset(); return false; }
-    // A scheduling/I2C gap invalidates the temporal chain.
-    if (baseline && now-lastSample > 100) reset();
-    lastSample = now;
-    float x=ax/a, y=ay/a, z=az/a;
-    if (!baseline) { bx=x; by=y; bz=z; baseline=true; }
-    if (stage == IDLE) {
-      if (a < config.lowG || w > config.rotationDps || a > config.impactG) {
-        stage = MOVEMENT; started = now; peakRotation = w;
-        rx=bx; ry=by; rz=bz;
-      } else if (fabsf(a-1) < config.stillAccelG && w < config.stillGyroDps) {
-        bx = 0.95f*bx+0.05f*x; by=0.95f*by+0.05f*y; bz=0.95f*bz+0.05f*z;
-        float n=sqrtf(bx*bx+by*by+bz*bz); bx/=n; by/=n; bz/=n;
-      }
+  enum Stage { IDLE, MOVEMENT, POST_IMPACT } stage=IDLE;
+  void reset() {
+    stage=IDLE; haveSample=false;
+    lowTracking=rotationTracking=stillTracking=false;
+  }
+  bool update(uint32_t now,float ax,float ay,float az,float gx,float gy,float gz) {
+    if (!config.valid() || !isfinite(ax) || !isfinite(ay) || !isfinite(az) ||
+        !isfinite(gx) || !isfinite(gy) || !isfinite(gz)) { reset(); return false; }
+    float a=norm(ax,ay,az), w=norm(gx,gy,gz);
+    if (!isfinite(a) || !isfinite(w)) { reset(); return false; }
+    if (haveSample) {
+      uint32_t elapsed=now-lastSample;
+      if (!elapsed) return false;
+      if (elapsed>100) reset(); // Never bridge missing samples, including during quiet.
     }
-    if (stage == MOVEMENT) {
-      if (w > peakRotation) peakRotation=w;
-      if (now-started > config.impactWindowMs) { stage=IDLE; return false; }
-      if (a > config.impactG) { stage=POST_IMPACT; started=now; stillTracking=false; }
-    } else if (stage == POST_IMPACT) {
-      if (w > peakRotation) peakRotation=w;
-      if (now-started > config.settleWindowMs) { reset(); return false; }
-      float dot=rx*x+ry*y+rz*z;
-      if (dot < -1) dot=-1; if (dot > 1) dot=1;
-      float tilt=acosf(dot)*57.2957795f;
-      if (fabsf(a-1) < config.stillAccelG && w < config.stillGyroDps) {
-        if (!stillTracking) { stillTracking=true; stillSince=now; }
-        if (now-stillSince >= config.stillMs &&
-            (tilt >= config.tiltDeg || peakRotation >= config.rotationDps)) {
-          reset(); return true;
-        }
-      } else stillTracking=false;
+    haveSample=true; lastSample=now;
+    if (stage==POST_IMPACT) {
+      if (now-started>config.settleWindowMs) { reset(); return false; }
+      bool quiet=fabsf(a-1)<config.stillAccelG && w<config.stillGyroDps;
+      if (!quiet) stillTracking=false;
+      else if (!stillTracking || norm(ax-stillX,ay-stillY,az-stillZ)>=config.stillAccelG) {
+        // Keep the vector stable too: equal magnitude alone is not stillness.
+        stillTracking=true; stillSince=now; stillX=ax; stillY=ay; stillZ=az;
+      } else if (now-stillSince>=config.stillMs) { reset(); return true; }
+      return false;
+    }
+    if (stage==MOVEMENT && now-started>config.motionWindowMs) { reset(); return false; }
+    // The impact sample cannot also create its own pre-impact evidence.
+    if (a>config.impactG) {
+      if (stage==MOVEMENT) { stage=POST_IMPACT; started=now; stillTracking=false; }
+      else { lowTracking=rotationTracking=false; }
+      return false;
+    }
+    if (stage==MOVEMENT) return false;
+    if (a<config.lowG) {
+      if (!lowTracking) { lowTracking=true; lowSince=now; }
+    } else lowTracking=false;
+    if (w>=config.rotationDps) {
+      if (!rotationTracking) { rotationTracking=true; rotationSince=now; }
+    } else rotationTracking=false;
+    if ((lowTracking && now-lowSince>=config.lowMs) ||
+        (rotationTracking && now-rotationSince>=config.rotationMs)) {
+      stage=MOVEMENT; started=now;
+      lowTracking=rotationTracking=false;
     }
     return false;
   }
  private:
-  bool baseline=false, stillTracking=false;
-  uint32_t started=0, stillSince=0, lastSample=0;
-  float bx=0,by=0,bz=1,rx=0,ry=0,rz=1,peakRotation=0;
+  bool haveSample=false,lowTracking=false,rotationTracking=false,stillTracking=false;
+  uint32_t lastSample=0,started=0,lowSince=0,rotationSince=0,stillSince=0;
+  float stillX=0,stillY=0,stillZ=1;
+  static float norm(float x,float y,float z) { return sqrtf(x*x+y*y+z*z); }
 };

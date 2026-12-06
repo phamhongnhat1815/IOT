@@ -47,6 +47,26 @@ class WearableProtocolTests(unittest.TestCase):
             with self.assertRaises(ValueError):validate_event(json.dumps(d),'iot/esp32-01/event')
         with self.assertRaises(ValueError):validate_event(json.dumps(event()),'iot/other/event')
 
+    def test_new_detector_replay_and_legacy_records_coexist(self):
+        db=MemoryDB()
+        save_event(db,event())
+        d=event();d['event_id']='sd2-new-fall';d['detector']='pendant_still_drop_trial_v2'
+        parsed=validate_event(json.dumps(d),'iot/esp32-01/event')
+        self.assertEqual(parsed,d)
+        ack=save_event(db,parsed)
+        self.assertEqual(save_event(db,parsed),ack)
+        self.assertEqual(len(db.get_collection('alert_events').rows),2)
+        d['detector']='unknown'
+        with self.assertRaises(ValueError):validate_event(json.dumps(d),'iot/esp32-01/event')
+
+    def test_motion_detector_v3_and_pending_v2_replay_coexist(self):
+        db=MemoryDB()
+        for prefix,label in [('sd2-','pendant_still_drop_trial_v2'),('wm3-','pendant_motion_impact_trial_v3')]:
+            d=event();d['event_id']=prefix+'fall';d['detector']=label
+            parsed=validate_event(json.dumps(d),'iot/esp32-01/event')
+            self.assertEqual(save_event(db,parsed),save_event(db,parsed))
+        self.assertEqual(len(db.get_collection('alert_events').rows),2)
+
     def test_replay_idempotent_and_cleared_never_reopens(self):
         db=MemoryDB();d=event();ack=save_event(db,d)
         self.assertTrue(ack['saved']);self.assertEqual(ack['revision'],1)

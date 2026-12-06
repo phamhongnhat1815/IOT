@@ -1,0 +1,15 @@
+Edit this exact photograph. User likes it; preserve composition, lighting, background, all boards, labels, text, resistors, LED positions and red/black/blue/yellow wires unchanged. ONLY replace the GREEN, ORANGE and PURPLE signal wires to be visibly continuous single unbroken wires from their correct ESP32 source to their destination. No disconnected stubs, no dead ends, no invisible continuation, no jumping wire fragments. Do not route into power/ground rails.
+
+ESP32 LEFT header is visible with labels. Relevant LEFT pins in vertical order: GPIO32 at y400, GPIO33 at y425, GPIO25 at y450, GPIO26 at y475, GPIO27 at y500 (coordinates approximate for 1536x1024 reference). Each starts at this LEFT metal header contact, NOT on the right-hand header.
+
+GREEN: remove ALL existing green wire paths, replace with exactly THREE continuous green insulated wires:
+- LEFT GPIO26 (label26 near y475) -> top free lead of resistor immediately left of RED LED (the group labeled26).
+- LEFT GPIO27 (label27 near y500) -> top lead of resistor immediately left of GREEN LED (group27).
+- LEFT GPIO32 (label32 near y400) -> top lead of resistor immediately left of BLUE LED (group32).
+Route all three from left header outward left, bend down, continue horizontally in clear parallel paths near lower edge BELOW board and ABOVE or just outside bottom rail with no electrical attachment to rail, then bend up near respective resistor to terminate at its upper metal lead. Each source-to-destination path must visibly join around every bend; three separate wires do not merge or swap. Where green crosses another wire show an insulated overpass.
+
+ORANGE: remove existing orange wire attached to RIGHT GPIO4 and ALL orange stubs on left. Replace with ONE orange wire from LEFT GPIO25 around left side and down, then horizontally through open lower-left space, then directly to buzzer module's bottom RIGHT terminal labeled IN. Whole wire contiguous, both terminations visible. Do not connect orange into buzzer cylinder.
+
+PURPLE: remove purple horizontal wire attached to RIGHT GPIO17 and all purple left-side stubs. Replace with ONE purple wire from LEFT GPIO33 routed left/down around outer edge and then across the lower open area to SOS button's upper-right signal terminal (the same terminal the existing purple button wire used). Whole path visible and continuous. Retain opposite black button ground connection unchanged.
+
+All green/orange/purple jumpers are continuous 3D plastic-insulated wires, not painted schematic lines. Keep original photorealistic look and slight bend shadows. Route cleanly, expose pin labels, no wire attached to a different pin, no disappearing behind power rail, no extra components or changes to red/black/blue/yellow nets. Do not change legend. High resolution faithful edit.

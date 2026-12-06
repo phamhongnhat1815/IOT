@@ -74,7 +74,6 @@ beforeEach(()=>{
     else if(path.includes('/alerts/')) {
       const row=data.overview.alerts[0];
       if(path.endsWith('/accept')) Object.assign(row,{care_status:'accepted',accepted_by:account.id,accepted_name:account.name,accepted_at:new Date().toISOString()});
-      else if(path.endsWith('/silence')) Object.assign(row,{silence_status:'queued'});
       else Object.assign(row,{care_status:'closed',outcome:body.outcome,closed_at:new Date().toISOString()});
     }
     else if(path.includes('/schedules')) {
@@ -167,35 +166,10 @@ test('Support closure never claims to clear the device alarm',async()=>{
   await fireEvent.press(screen.getByRole('button',{name:'Tôi tiếp nhận hỗ trợ'}));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Đã hỗ trợ'})).toBeTruthy());
   await fireEvent.press(screen.getByRole('button',{name:'Đã hỗ trợ'}));
-  await waitFor(()=>expect(screen.getByText('Đã kết thúc')).toBeTruthy());
+  await waitFor(()=>expect(screen.queryByText('Yêu cầu SOS')).toBeNull());
   await fireEvent.press(screen.getByRole('button',{name:'Tất cả sự cố'}));
   expect(screen.getByText('Đã kết thúc')).toBeTruthy();
   expect(screen.getByText('Chưa nhận xác nhận tắt báo động từ ESP32.')).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Tắt còi'})).toBeTruthy();
-  expect(jest.mocked(globalThis.fetch).mock.calls.some(([url])=>String(url).endsWith('/silence'))).toBe(false);
-});
-
-test('The caregiver can request silence without waiting or completing support',async()=>{
-  data.overview.alerts=[{id:'alert-test',event_id:'event-test',device_id:'DEMO-01',kind:'fall',alarm_state:'active',care_status:'open',received_at:new Date().toISOString()}];
-  await render(<Alerts/>,{wrapper});
-  await screen.findByText('Phát hiện nghi ngã');
-  await fireEvent.press(screen.getByRole('button',{name:'Tắt còi'}));
-  await waitFor(()=>expect(screen.getByText('Đã gửi yêu cầu tắt còi. Bạn có thể tiếp tục thao tác.')).toBeTruthy());
-  expect(screen.getByRole('button',{name:'Tôi tiếp nhận hỗ trợ'})).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Đã gửi yêu cầu tắt còi'}).props.accessibilityState.disabled).toBe(true);
-  expect(screen.queryByText('ESP32 đã xác nhận tắt báo động.')).toBeNull();
-  expect(data.overview.alerts[0].alarm_state).toBe('active');
-});
-
-test('Cancelling the silence confirmation leaves the alarm and support unchanged',async()=>{
-  data.overview.alerts=[{id:'alert-test',event_id:'event-test',device_id:'DEMO-01',kind:'sos',alarm_state:'active',care_status:'open',received_at:new Date().toISOString()}];
-  jest.mocked(Alert.alert).mockImplementation(()=>{});
-  await render(<Alerts/>,{wrapper});
-  await screen.findByText('Yêu cầu SOS');
-  await fireEvent.press(screen.getByRole('button',{name:'Tắt còi'}));
-  expect(jest.mocked(globalThis.fetch).mock.calls.some(([url])=>String(url).endsWith('/silence'))).toBe(false);
-  expect(data.overview.alerts[0].alarm_state).toBe('active');
-  expect(screen.getByRole('button',{name:'Tôi tiếp nhận hỗ trợ'})).toBeTruthy();
 });
 
 test('An unlinked app shows a connection action without sample results or sample labels',async()=>{

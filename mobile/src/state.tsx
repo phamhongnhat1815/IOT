@@ -12,7 +12,6 @@ type ContextValue = {
   busy: boolean; error: string; updated: string | null; ready: boolean;
   connect: (settings: Settings) => Promise<void>; refresh: () => Promise<void>; logout: () => Promise<void>;
   accept: (id: string) => Promise<void>; close: (id: string, outcome: string) => Promise<void>;
-  silence: (id: string) => Promise<void>;
   saveSchedule: (body: ScheduleBody, id?: string) => Promise<void>; deleteSchedule: (id: string) => Promise<void>;
   readNotice: (id: string) => Promise<void>;
   getMeasurement: (id: string) => Promise<Measurement>;
@@ -135,10 +134,6 @@ export function Provider({ children }: {children: React.ReactNode}) {
     const a = overview?.alerts.find(r => r.id === id); if (!a) return;
     return mutate(`/alerts/${encodeURIComponent(a.event_id)}/close`, 'POST', {outcome});
   }
-  async function silence(id: string) {
-    const a = overview?.alerts.find(r => r.id === id); if (!a) return;
-    return mutate(`/alerts/${encodeURIComponent(a.event_id)}/silence`);
-  }
   async function saveSchedule(body: ScheduleBody, id?: string) {
     return mutate(`/schedules${id ? '/' + encodeURIComponent(id) : ''}`, id ? 'PUT' : 'POST', body);
   }
@@ -153,6 +148,6 @@ export function Provider({ children }: {children: React.ReactNode}) {
   }
   async function logout() { await connect({...defaults, goal: settings.goal}); }
 
-  return <Context.Provider value={{settings, profile, overview, schedules, sessions, busy, error, updated, ready, connect, refresh, logout, accept, close, silence, saveSchedule, deleteSchedule, readNotice, getMeasurement}}>{children}</Context.Provider>;
+  return <Context.Provider value={{settings, profile, overview, schedules, sessions, busy, error, updated, ready, connect, refresh, logout, accept, close, saveSchedule, deleteSchedule, readNotice, getMeasurement}}>{children}</Context.Provider>;
 }
 export function useLab() { const c = useContext(Context); if (!c) throw new Error('Missing Provider'); return c; }

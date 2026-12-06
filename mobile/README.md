@@ -11,7 +11,7 @@ Giao diện mới nhất: xem [bố cục, ảnh so sánh và kiểm tra của b
 - 5 màn hình: Tổng quan, Cảnh báo, Sức khỏe, Lịch đo, Cài đặt.
 - Chỉ hiển thị dữ liệu từ API/MongoDB sau khi kết nối. Không tự tạo số liệu hoặc thay thế dữ liệu thiếu bằng dữ liệu mẫu. Fixture trong `src/demo.ts` chỉ còn dùng cho kiểm thử.
 - Phiên đo gần nhất, lịch sử còn raw, kết quả có cổng chất lượng và thời gian máy chủ nhận theo UTC+7. Không suy ra thiết bị online từ phiên đo cũ.
-- SOS/nghi ngã: xem sự cố, tiếp nhận theo danh tính được backend cấp, kết thúc với kết quả đã liên hệ/đã hỗ trợ/báo nhầm. Tiếp nhận và kết thúc không tự tắt còi. Nút **Tắt còi** riêng cho phép người ở cạnh hỗ trợ ngay gửi yêu cầu; nếu chưa ở cạnh thì không bấm và giữ còi để thu hút trợ giúp.
+- SOS/nghi ngã: xem sự cố, tiếp nhận theo danh tính được backend cấp, kết thúc với kết quả đã liên hệ/đã hỗ trợ/báo nhầm. Tiếp nhận và kết thúc không tự tắt còi. Chưa có nút tắt còi trên app; web cũ vẫn dùng giao thức hiện có.
 - Lịch đo: thêm, sửa, bật/tắt, xóa; tiếp tục dùng `Monitor` và collector hiện có. Xem thông báo nhắc đo/bỏ lịch/vượt ngưỡng và đánh dấu đã đọc. Ngưỡng vẫn cấu hình trên web.
 - Quyền xem thiết bị bằng mã riêng cho từng người thân, danh sách thiết bị được backend cho phép. Mã lưu bằng SecureStore trên Android. Chưa có đăng ký/quên mật khẩu/ghép QR công khai.
 - Khung đếm bước hiện trạng thái chưa có dữ liệu: API trả `unsupported`, `total: null`; không có thuật toán đếm bước hay endpoint nhận số bước từ firmware.
@@ -102,17 +102,9 @@ Build tại máy Windows cũng được nếu cài đủ JDK/Android SDK, dùng 
 
 ## 4. Thông báo đẩy — cần cấu hình trước khi sử dụng
 
-### Lựa chọn tắt còi trên app
-
-Trong tab Cảnh báo, nút **Tắt còi** xuất hiện khi báo động còn active, cho cả SOS và nghi ngã. Người dùng xác nhận riêng; app tạo yêu cầu rồi cho tiếp tục thao tác, không bắt chờ ESP32. API `POST /v1/devices/{device}/alerts/{event}/silence` kiểm tra quyền thiết bị và dùng cùng `alert_commands`/`iot/<device>/command` của web. Collector phải đang chạy; không cần sửa firmware.
-
-Yêu cầu có hạn 60 giây; bấm lại khi còn lệnh chờ không tạo lệnh mới. App chỉ báo đã gửi yêu cầu, không tự ghi thiết bị đã tắt. Khi hết hạn chưa có phản hồi có thể gửi lại. Chỉ sự kiện cleared từ ESP32 mới cập nhật trạng thái đã tắt; trạng thái hỗ trợ vẫn độc lập. Các báo động còn active vẫn hiện trong danh sách mặc định dù đã kết thúc hỗ trợ. Cần khởi động lại API và build/cài APK mới để dùng nút này.
-
-### Cấu hình push
-
 1. Tạo/liên kết Expo project của nhóm; cấu hình `extra.eas.projectId` qua công cụ Expo.
 2. Tạo Firebase Android app khớp package **vn.signallab.care**, lấy `google-services.json` và cấu hình `android.googleServicesFile` trong cấu hình Expo; file đã được Git ignore.
-3. Chạy `npx eas-cli@latest credentials --platform android`, chọn profile `preview` → Google Service Account → Push Notifications (FCM V1), rồi tải khóa dịch vụ lên Expo. Service account và khóa ký không được commit hoặc đưa vào APK. `.easignore` ở gốc repository cho phép đưa riêng `mobile/google-services.json` vào bản build dù Git bỏ qua file này; các file khóa riêng và `.env` vẫn bị loại.
+3. Cấu hình FCM v1 credentials cho Expo Build theo tài liệu chính thức. Service account và khóa ký không được commit.
 4. Build lại APK/development build. Expo Go trên Android không hỗ trợ remote push ở SDK này.
 5. Đặt `MOBILE_PUSH_ENABLED=true` trong `.env`, khởi động lại API, chạy **một** `run_mobile_push.bat` cùng collector và API. Nếu bật enhanced push security của Expo thì cấu hình `EXPO_ACCESS_TOKEN` ở backend.
 6. Trên điện thoại thật vào Cài đặt → Cho phép và đăng ký thông báo, cấp quyền Android. Worker chỉ đẩy sự kiện mới từ lúc đăng ký; không gửi hàng loạt lịch sử cũ.

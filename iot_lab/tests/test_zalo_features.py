@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -14,6 +15,7 @@ from backend.notifications.zalo_features import (
     digest,
 )
 from backend.notifications.zalo_notifications import ZaloWorker
+from backend.services.steps import save_steps, validate_steps
 
 
 class ZaloFeatureTests(unittest.TestCase):
@@ -145,25 +147,38 @@ class ZaloFeatureTests(unittest.TestCase):
         )
         self.assertEqual(self.db.zalo_jobs.count_documents({}), 2)
 
-    def test_missing_or_demo_or_invalid_steps_never_become_zero_or_demo_total(self):
+    def test_missing_or_legacy_or_invalid_steps_never_become_zero(self):
         missing = daily_text(self.db, "esp32-01", "2026-12-05", self.now)
         self.assertIn("Chưa có dữ liệu", missing)
-        for total, source, updated in [
-            (3240, "demo", self.now),
-            (-1, "device", self.now),
-            (True, "device", self.now),
-            (4.5, "device", self.now),
-            (3240, "device", self.now - timedelta(days=1)),
-            (3240, "device", self.now + timedelta(minutes=1)),
+        self.db.device_daily_steps.insert_one(
+            {
+                "device_id": "esp32-01",
+                "date": "2026-12-05",
+                "total": 3240,
+                "source": "device",
+                "updated_at": self.now,
+            }
+        )
+        self.assertIn(
+            "Chưa có dữ liệu", daily_text(self.db, "esp32-01", "2026-12-05", self.now)
+        )
+        for total, updated in [
+            (-1, self.now),
+            (None, self.now),
+            (True, self.now),
+            (4.5, self.now),
+            (1000001, self.now),
+            (3240, None),
+            (3240, self.now - timedelta(days=1)),
+            (3240, self.now + timedelta(minutes=1)),
         ]:
-            self.db.device_daily_steps.delete_many({})
-            self.db.device_daily_steps.insert_one(
+            self.db.step_days.delete_many({})
+            self.db.step_days.insert_one(
                 {
                     "device_id": "esp32-01",
-                    "date": "2026-12-05",
+                    "day": int((self.now.timestamp() + 25200) // 86400),
                     "total": total,
-                    "source": source,
-                    "updated_at": updated,
+                    "received_at": updated,
                 }
             )
             text = daily_text(self.db, "esp32-01", "2026-12-05", self.now)
@@ -171,20 +186,91 @@ class ZaloFeatureTests(unittest.TestCase):
             self.assertNotIn("Số bước ghi nhận:", text)
 
     def test_real_zero_and_integer_total_show_latest_update_time(self):
-        self.db.device_daily_steps.insert_one(
+        self.db.step_days.insert_one(
             {
                 "device_id": "esp32-01",
-                "date": "2026-12-05",
+                "day": int((self.now.timestamp() + 25200) // 86400),
                 "total": 3240,
-                "source": "device",
-                "updated_at": self.now - timedelta(minutes=10),
+                "received_at": self.now - timedelta(minutes=10),
             }
         )
         text = daily_text(self.db, "esp32-01", "2026-12-05", self.now)
         self.assertIn("3.240 bước", text)
         self.assertIn("22:50 (UTC+7)", text)
-        self.db.device_daily_steps.update_one({}, {"$set": {"total": 0}})
+        self.db.step_days.update_one({}, {"$set": {"total": 0}})
         self.assertIn("0 bước", daily_text(self.db, "esp32-01", "2026-12-05", self.now))
+
+    def test_device_snapshots_replay_and_reset_feed_daily_worker(self):
+        day = int((self.now.timestamp() + 25200) // 86400)
+        packet = {
+            "schema_version": 1,
+            "device_id": "esp32-01",
+            "counter_epoch": "0123456789abcdef",
+            "algorithm": "magnitude_rhythm_trial_v1",
+            "sensor_ok": True,
+            "unassigned": 99,
+            "days": [{"day": day, "total": 3000}, {"day": day - 1, "total": 9000}],
+        }
+
+        def persist(at):
+            save_steps(
+                self.db, validate_steps(json.dumps(packet), "iot/esp32-01/steps"), at
+            )
+
+        persist(self.now - timedelta(minutes=20))
+        persist(self.now - timedelta(minutes=19))
+        packet["days"][0]["total"] = 2900
+        persist(self.now - timedelta(minutes=18))
+        packet["counter_epoch"] = "fedcba9876543210"
+        packet["days"] = [{"day": day, "total": 240}]
+        persist(self.now - timedelta(minutes=10))
+        self.db.step_days.insert_one(
+            {
+                "device_id": "other-device", "day": day, "total": 88888,
+                "received_at": self.now,
+            }
+        )
+        worker = ZaloWorker(
+            self.db, self.api, "owner", {"esp32-01"}, self.now,
+            self.registry.allowed, "23:00"
+        )
+        worker.enqueue(self.now)
+        worker.enqueue(self.now + timedelta(minutes=1))
+        worker.dispatch(self.now)
+        self.api.send.assert_called_once()
+        text = self.api.send.call_args.args[1]
+        self.assertIn("3.240 bước", text)
+        self.assertIn("22:50 (UTC+7)", text)
+        self.assertNotIn("9.000", text)
+        self.assertNotIn("88.888", text)
+
+    def test_daily_uses_vietnam_day_at_midnight_and_accepts_naive_mongo_time(self):
+        midnight = self.now.replace(hour=17)  # 00:00 next day UTC+7
+        day = int((midnight.timestamp() + 25200) // 86400)
+        for offset, total in [(-1, 8000), (0, 12)]:
+            self.db.step_days.insert_one(
+                {
+                    "device_id": "esp32-01", "day": day + offset, "total": total,
+                    "received_at": midnight.replace(tzinfo=None),
+                }
+            )
+        text = daily_text(self.db, "esp32-01", "2026-12-06", midnight)
+        self.assertIn("12 bước", text)
+        self.assertIn("00:00 (UTC+7)", text)
+        self.assertNotIn("8.000", text)
+
+    def test_invalid_epoch_row_does_not_silently_produce_partial_total(self):
+        day = int((self.now.timestamp() + 25200) // 86400)
+        for total in [120, -1]:
+            self.db.step_days.insert_one(
+                {
+                    "device_id": "esp32-01", "day": day, "total": total,
+                    "received_at": self.now,
+                }
+            )
+        self.assertIn(
+            "Chưa có dữ liệu", daily_text(self.db, "esp32-01", "2026-12-05", self.now)
+        )
 
     def test_daily_jobs_respect_opt_out_before_sending(self):
         worker = ZaloWorker(

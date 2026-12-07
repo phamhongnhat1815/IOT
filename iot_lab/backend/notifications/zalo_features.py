@@ -29,9 +29,6 @@ class Recipients:
     def setup(self, owner_chat, now):
         self.db.zalo_invites.create_index("expires_at", expireAfterSeconds=0)
         self.db.zalo_incoming.create_index("cleanup_at", expireAfterSeconds=0)
-        self.db.device_daily_steps.create_index(
-            [("device_id", 1), ("date", 1)], unique=True
-        )
         self.db.zalo_subscribers.update_one(
             {"_id": owner_chat},
             {
@@ -261,29 +258,30 @@ class Recipients:
 
 
 def daily_text(db, device, day, now):
-    row = db.device_daily_steps.find_one({"device_id": device, "date": day})
-    updated = row.get("updated_at") if row else None
-    valid = (
-        bool(row)
-        and row.get("source") == "device"
-        and type(row.get("total")) is int
+    day_number = (datetime.strptime(day, "%Y-%m-%d") - datetime(1970, 1, 1)).days
+    rows = list(db.step_days.find({"device_id": device, "day": day_number}))
+    valid = bool(rows) and all(
+        type(row.get("total")) is int
         and 0 <= row["total"] <= 1000000
-        and isinstance(updated, datetime)
-        and utc(updated) <= now
-        and utc(updated).astimezone(LOCAL).date().isoformat() == day
+        and isinstance(row.get("received_at"), datetime)
+        and utc(row["received_at"]) <= now
+        and utc(row["received_at"]).astimezone(LOCAL).date().isoformat() == day
+        for row in rows
     )
     date = datetime.strptime(day, "%Y-%m-%d").strftime("%d/%m/%Y")
     header = f"SIGNAL LAB | BÁO CÁO BƯỚC CHÂN\n\nThiết bị: {device}\nNgày: {date}\n"
-    if not valid:
+    total = sum(row["total"] for row in rows) if valid else None
+    if total is None or total > 1000000:
         return (
             header
-            + "\nChưa có dữ liệu bước chân thật từ thiết bị trong ngày. Chức năng đang chờ tích hợp dữ liệu thiết bị; hệ thống không dùng số bước minh họa."
+            + "\nChưa có dữ liệu bước chân hợp lệ từ thiết bị trong ngày.\nVui lòng kiểm tra kết nối và tình trạng thiết bị."
         )
-    total = f'{row["total"]:,}'.replace(",", ".")
+    updated = max(utc(row["received_at"]) for row in rows)
+    total = f"{total:,}".replace(",", ".")
     at = utc(updated).astimezone(LOCAL).strftime("%H:%M")
     return (
         header
-        + f"\nSố bước ghi nhận: {total} bước\nDữ liệu cập nhật lúc: {at} (UTC+7)\n\nĐây là số bước theo dữ liệu thiết bị đã gửi, không phải toàn bộ hoạt động nếu thiết bị ngừng cập nhật."
+        + f"\nSố bước ghi nhận: {total} bước\nDữ liệu cập nhật lúc: {at} (UTC+7)"
     )
 
 

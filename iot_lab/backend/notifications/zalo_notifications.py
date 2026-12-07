@@ -15,10 +15,9 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import httpx
-from pymongo import ReturnDocument
+from pymongo import MongoClient, ReturnDocument
 
 from backend import config  # Loads the existing .env without changing it.
-from backend.data.storage import MongoStore
 from backend.notifications.zalo_features import Recipients, enqueue_daily
 
 UTC = timezone.utc
@@ -380,9 +379,10 @@ def main():
             and os.getenv("ZALO_ENABLED", "false").lower() != "true"
         ):
             raise ValueError("ZALO_ENABLED=false; chưa bật gửi tự động.")
-        store = MongoStore()
-        store.ping()
-        registry = Recipients(store.db, devices)
+        mongo = MongoClient(config.MONGO_URI, tz_aware=True, serverSelectionTimeoutMS=8000)
+        mongo.admin.command("ping")
+        db = mongo[config.MONGO_DB]
+        registry = Recipients(db, devices)
         registry.setup(chat, datetime.now(UTC))
         if args.create_invite:
             code = registry.invite(
@@ -394,8 +394,8 @@ def main():
             )
             print("DANGKY " + code)
             return
-        store.db.zalo_jobs.create_index([("status", 1), ("next_at", 1)])
-        store.db.zalo_jobs.create_index("cleanup_at", expireAfterSeconds=0)
+        db.zalo_jobs.create_index([("status", 1), ("next_at", 1)])
+        db.zalo_jobs.create_index("cleanup_at", expireAfterSeconds=0)
         stop = threading.Event()
         if os.getenv("ZALO_REGISTRATION_ENABLED", "false").lower() == "true":
 
@@ -432,7 +432,7 @@ def main():
         try:
             while True:
                 try:
-                    members = list(store.db.zalo_subscribers.find({"enabled": True}))
+                    members = list(db.zalo_subscribers.find({"enabled": True}))
                 except Exception:
                     print(
                         "Chưa đọc được người nhận; sẽ thử lại, không in thông tin kết nối."
@@ -447,7 +447,7 @@ def main():
                         worker = workers.get(member["_id"])
                         if worker is None:
                             worker = workers[member["_id"]] = ZaloWorker(
-                                store.db,
+                                db,
                                 client,
                                 member["_id"],
                                 allowed,
@@ -464,7 +464,7 @@ def main():
                             "Một người nhận chưa hoàn tất lượt xử lý; không in thông tin riêng tư."
                         )
                 try:
-                    store.db.zalo_state.update_one(
+                    db.zalo_state.update_one(
                         {"_id": "worker"},
                         {"$set": {"heartbeat": datetime.now(UTC)}},
                         upsert=True,
@@ -474,6 +474,7 @@ def main():
                 stop.wait(5)
         finally:
             stop.set()
+            mongo.close()
 
 
 if __name__ == "__main__":

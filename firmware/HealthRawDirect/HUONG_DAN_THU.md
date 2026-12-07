@@ -12,7 +12,7 @@ Bản này chạy liên tục. RESET yêu cầu một lượt đo, đo xong quay
 
 ## Nạp
 
-Mở HealthRawDirect.ino ngay trong thư mục này; các header phải ở cùng thư mục. Không phải cài thêm thư viện MPU6050. Giữ WiFiConfig.h và MqttCloud.h hiện có.
+Mở HealthRawDirect.ino ngay trong thư mục này; giữ nguyên cả cây thư mục `src/` bên cạnh file `.ino`. Không phải cài thêm thư viện MPU6050. Giữ WiFiConfig.h và MqttCloud.h hiện có.
 
 Chọn ESP32 Dev Module/WROOM đúng phần cứng, Upload Speed 115200 nếu tốc độ cao lỗi, giữ partition cũ, Erase All Flash Disabled. Bấm Upload. Serial Monitor 9600 baud. Không FORMAT hoặc xóa NVS để sửa lỗi mạng.
 
@@ -46,7 +46,7 @@ Nếu broker có ACL chỉ cho raw/ack, bổ sung quyền cho `iot/esp32-01/even
 
 ## Mô phỏng ngã qua Serial (không thả rơi thiết bị)
 
-Trong WearableConfig.h, đổi `ENABLE_SERIAL_SIMULATION=false` thành `true` rồi Upload. Chọn line ending Newline. Gửi:
+Trong `src/config/WearableConfig.h`, đổi `ENABLE_SERIAL_SIMULATION=false` thành `true` rồi Upload. Chọn line ending Newline. Gửi:
 
 ```text
 SIM_FALL
@@ -60,7 +60,7 @@ Lệnh SIM chỉ kiểm tra báo động, lưu trữ và mạng, **không kiểm
 
 Bản v3 giám sát liên tục cả khi đang đi: **gia tốc thấp kéo dài HOẶC xoay nhanh kéo dài → va chạm → bất động liên tục → nghi ngã**. Đã bỏ đứng yên ban đầu, mọi tích phân/ước tính độ hạ và vận tốc.
 
-Ngưỡng thử trong `WearableConfig.h`: A<0,65g liên tục ít nhất 80ms hoặc W>=150 độ/s liên tục ít nhất 80ms; sau khi đạt bằng chứng này cần va chạm A>2,5g ở mẫu sau, trong 1200ms. Tiếp theo cần bất động 800ms liên tục trong cửa sổ 3 giây: abs(A-1g)<0,20g, W<25 độ/s và vector gia tốc không lệch >=0,20g so với lúc bắt đầu bất động. Đây là ngưỡng kỹ thuật chưa kiểm chứng với người/vỏ thật.
+Ngưỡng thử trong `src/config/WearableConfig.h`: A<0,65g liên tục ít nhất 80ms hoặc W>=150 độ/s liên tục ít nhất 80ms; sau khi đạt bằng chứng này cần va chạm A>2,5g ở mẫu sau, trong 1200ms. Tiếp theo cần bất động 800ms liên tục trong cửa sổ 3 giây: abs(A-1g)<0,20g, W<25 độ/s và vector gia tốc không lệch >=0,20g so với lúc bắt đầu bất động. Đây là ngưỡng kỹ thuật chưa kiểm chứng với người/vỏ thật.
 
 Log `stage`: 0=IDLE, 1=MOVEMENT, 2=POST_IMPACT. Không còn `drop_est_m`/`down_est_mps`. Mất mẫu >100ms, dữ liệu lỗi hoặc hết cửa sổ sẽ hủy chuỗi; sau đó tiếp tục giám sát mà không chờ đứng yên. Log 1Hz chưa đủ tái dựng mọi sự kiện; hiệu chỉnh cần mẫu 100Hz có timestamp.
 

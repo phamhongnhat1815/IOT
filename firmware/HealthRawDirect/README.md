@@ -4,6 +4,10 @@
 
 ESP32 WROOM / Dev Module + MAX30102 + MLX90614 + MPU6050 GY-521 + three LEDs + momentary SOS button + active buzzer. This firmware replaces the previous capture/upload/deep-sleep workflow. No new Arduino library is required: MPU6050 registers are read over Wire directly.
 
+## Source layout
+
+`HealthRawDirect.ino` coordinates startup and the main loop. `src/config/` holds pins, identity and timing; `src/domain/` holds detector algorithms and persistence codecs; `src/runtime/` holds acquisition, storage, networking and task coordination. Runtime headers form one translation unit in the explicit sketch include order. No algorithm, wire schema or persisted data layout changed during this reorganization.
+
 ## Wiring
 
 Disconnect USB before wiring. Logic on SDA/SCL must be 3.3 V. Check module supply requirements and actual board labels.
@@ -28,7 +32,7 @@ Each ordinary indicator LED needs its own series resistor, e.g. GPIO -> 330 ohms
 
 ## Dependencies and upload
 
-Arduino-ESP32 3.3.12; SparkFun MAX3010x, Adafruit MLX90614 + BusIO, PubSubClient, ArduinoJson 7.x. Keep `FirmwareTypes.h`, `FallDetector.h`, `WearableConfig.h`, `Wearable.h`, `MpuProfile.h`, `AlertJournal.h`, private `WiFiConfig.h` and private `MqttCloud.h` beside `HealthRawDirect.ino`.
+Arduino-ESP32 3.3.12; SparkFun MAX3010x, Adafruit MLX90614 + BusIO, PubSubClient, ArduinoJson 7.x. Keep the complete `src/` tree beside `HealthRawDirect.ino`. Private `WiFiConfig.h` and `MqttCloud.h` stay at the sketch root. See [source layout](../../docs/CAU_TRUC_CODE.md) for config, domain and runtime modules.
 
 MQTT and Wi-Fi configuration stays unchanged. `iot_lab/configure_mqtt_cloud.py` generates MqttCloud.h. Upload speed 115200 if 921600 is unreliable. Keep the existing flash partition and **Erase All Flash = Disabled**. Serial Monitor **9600 baud**. Do NOT erase NVS or FORMAT to fix network errors: raw sessions live in LittleFS and alert state/outbox lives in NVS.
 

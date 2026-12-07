@@ -1,6 +1,6 @@
 # Phân tích phiên IR/RED và nhiệt độ trên web
 
-Phiên bản `ppg-v5-trial-no-bpm-agreement`, cập nhật 06/12/2026. Thuật toán chung trong `physiology.py` được mobile API, collector Monitor và web gọi, dùng raw từ MongoDB; không yêu cầu quyền ghi Atlas và không sửa firmware. Không ghi đè raw hoặc tự lưu các ước tính vào database. Có thể tải JSON phân tích trên tab Dữ liệu thô.
+Phiên bản `ppg-v5.2-trial-cv035-no-bpm-agreement`, cập nhật 07/12/2026. Thuật toán chung trong `backend/analysis/physiology.py` được mobile API, collector Monitor và web gọi, dùng raw từ MongoDB; không yêu cầu quyền ghi Atlas và không sửa firmware. Không ghi đè raw hoặc tự lưu các ước tính vào database. Có thể tải JSON phân tích trên tab Dữ liệu thô.
 
 ## 1. Nhiệt độ: dùng trung vị, không dùng mẫu cuối hoặc lấy cực đại
 
@@ -99,8 +99,8 @@ BPM/SpO₂ vẫn chọn cửa sổ 8 giây độc lập theo quy tắc v3; SpO�
 
 ## Thử nghiệm v5 — tạm tắt kiểm tra hai BPM phải khớp
 
-Theo yêu cầu đo thử ngày 06/12/2026, đã comment dòng điều kiện đầy đủ trong `_estimate_window` và thay bằng `30 <= bpm <= 240 and cv <= .25`. Chỉ điều kiện `difference <= max(5, .1*bpm)` không còn loại ứng viên. Muốn bật lại, khôi phục dòng `passed` được comment ngay phía trên và tăng `VERSION` để vô hiệu cache.
+Theo yêu cầu đo thử ngày 06/12/2026, đã comment dòng điều kiện đầy đủ trong `_estimate_window` và thay bằng `30 <= bpm <= 240 and cv <= MAX_IBI_CV` (hiện là 0,35 theo yêu cầu ngày 07/12). Chỉ điều kiện `difference <= max(5, .1*bpm)` không còn loại ứng viên. Muốn bật lại, khôi phục dòng `passed` được comment ngay phía trên và tăng `VERSION` để vô hiệu cache.
 
-BPM trả về vẫn tính từ trung vị khoảng cách đỉnh, không lấy trung bình với BPM tự tương quan. Vẫn tính tự tương quan, độ lệch và dùng độ lệch làm tiêu chí phụ khi xếp hạng; metadata `bpm_agreement_required=false` chỉ ở backend. Giữ cổng tuần hoàn >=0,5, CV <=0,25, tối thiểu 5 đỉnh, kiểm tra raw và các cổng SpO₂ còn lại. SpO₂ vẫn yêu cầu BPM của chính cửa sổ đó đạt theo cổng thử nghiệm đã nới, vì vậy việc tắt điều kiện cũng có thể làm thêm phiên SpO₂ được trả số.
+BPM trả về vẫn tính từ trung vị khoảng cách đỉnh, không lấy trung bình với BPM tự tương quan. Vẫn tính tự tương quan, độ lệch và dùng độ lệch làm tiêu chí phụ khi xếp hạng; metadata `bpm_agreement_required=false` chỉ ở backend. Giữ cổng tuần hoàn >=0,5; CV đã được nới lên <=0,35 ngày 07/12, tối thiểu 5 đỉnh, kiểm tra raw và các cổng SpO₂ còn lại. SpO₂ vẫn yêu cầu BPM của chính cửa sổ đó đạt theo cổng thử nghiệm đã nới, vì vậy việc tắt điều kiện cũng có thể làm thêm phiên SpO₂ được trả số.
 
 Đây là chế độ đo thử có thể chấp nhận BPM gấp đôi/nửa nhịp thật nếu dò sai đỉnh. Tỷ lệ trả số tăng không chứng minh tăng độ chính xác. Cần đối chiếu máy đo trước khi coi là kết quả đã xác nhận. Không thay firmware/app, không tự khởi động lại worker và không ghi lại raw trong lần sửa này; cần restart collector và API để áp dụng.

@@ -1,5 +1,9 @@
 # Signal Lab
 
+**Cấu trúc code:** firmware đã tách `src/config`, `src/domain`, `src/runtime`; backend đã gom logic vào `iot_lab/backend/`. Các lệnh chạy cũ được giữ. Xem [sơ đồ thư mục và luồng dữ liệu](docs/CAU_TRUC_CODE.md).
+
+**Web song song với app:** mở `http://127.0.0.1:8000/web/` sau khi chạy lại mobile API. Web dùng chung quyền truy cập, dữ liệu, lịch và cảnh báo với app; không cần chạy Streamlit hoặc server web riêng. Xem [hướng dẫn web](web_dashboard/README.md).
+
 **App Android mới:** xem [hướng dẫn chạy và tích hợp mobile](mobile/README.md). App React Native/Expo kết nối API để xem dữ liệu, quản lý lịch đo và tiếp nhận SOS/nghi ngã. Chưa kết nối sẽ hiển thị hướng dẫn liên kết, không có số liệu mẫu. Không có GPS; đã có thuật toán đếm bước MPU thử nghiệm và luồng dữ liệu lên app, cần nạp lại firmware/khởi động collector và API mới. Push cần cấu hình Expo/FCM trước khi kiểm thử trên điện thoại. Xem [bước chân và thuật toán ngã](docs/BUOC_CHAN_VA_THUAT_TOAN_NGA.md).
 
 **Firmware wearable mới:** theo dõi MPU6050/SOS liên tục, LED đo/gửi, cảnh báo MQTT và tắt từ web. Xem [đấu dây, hành vi, ngưỡng thử nghiệm và kiểm tra](firmware/HealthRawDirect/README.md). Các mô tả deep sleep bên dưới thuộc phiên bản cũ.
@@ -52,7 +56,7 @@ Mở hai terminal tại `iot_lab`: chạy `run_collector.bat` và `run.bat`. Ch�
 
 1. Copy `firmware/HealthRawDirect/WiFiConfig.example.h` thành `WiFiConfig.h`, điền Wi-Fi. Máy đang cấu hình sẵn thì giữ file hiện có.
 2. Script `configure_mqtt_cloud.py` tạo `MqttCloud.h` cho ESP32 và `.env` cho Python dùng cùng broker.
-3. Mở `HealthRawDirect.ino`, giữ các header cùng thư mục. Cài thư viện theo [hướng dẫn firmware](firmware/HealthRawDirect/README.md), chọn board rồi Upload.
+3. Mở `HealthRawDirect.ino`, giữ nguyên cả thư mục `src/` và hai header cấu hình riêng. Cài thư viện theo [hướng dẫn firmware](firmware/HealthRawDirect/README.md), chọn board rồi Upload.
 4. Serial Monitor **9600 baud**. Giữ **Erase All Flash = Disabled**, không FORMAT khi còn dữ liệu chưa gửi.
 
 Có phiên cũ thì gửi hết trước khi đo. Chưa gửi hết thì sleep và giữ dữ liệu. Còi đo hai tiếng ngắn rồi nghỉ; còi gửi một tiếng ngắn mỗi giây; hoàn thành kêu dài 2 giây rồi sleep.

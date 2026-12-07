@@ -132,7 +132,7 @@ Tài liệu: https://docs.expo.dev/push-notifications/push-notifications-setup/ 
 
 - Nạp lại firmware; chạy collector mới và API mới, rồi build/cập nhật app. Không cần chạy Streamlit.
 - Broker cần cho ESP32 publish `iot/<device_id>/steps`, collector subscribe `iot/+/steps`. Giữ quyền của raw/ACK/SOS/lịch hiện có.
-- MongoDB: cho collector ghi `step_days`, `step_devices`; API đọc hai collection này. Bản này chưa nối vào collection `device_daily_steps` mà báo cáo Zalo cũ sử dụng.
+- MongoDB: cho collector ghi `step_days`, `step_devices`; API đọc hai collection này. Worker Zalo đọc trực tiếp `step_days` để gửi báo cáo lúc 23:00, không cần collection `device_daily_steps` cũ.
 - Counter lũy kế theo ngày UTC+7 và `counter_epoch` bền vững. Backend lấy giá trị lớn nhất cho mỗi ngày/epoch rồi cộng các epoch; gửi trùng/gửi cũ không tăng lại tổng. Ngày chưa có dữ liệu giữ `null`.
 - NVS checkpoint theo chu kỳ khoảng 30 giây, chỉ ghi khi thay đổi và trước khi publish. Reset đột ngột có thể mất bước từ sau checkpoint cuối; tác vụ mạng bị chặn có thể kéo dài chu kỳ này. Không ghi flash theo từng bước.
 - Giữ 8 bucket ngày trên thiết bị để gửi lại offline; ngày cũ bị thay thế khi bucket được dùng lại sau 8 ngày. Backend giữ các ngày đã nhận. Không cam kết thu hồi dữ liệu chưa gửi sau thời gian offline dài hơn bộ đệm.

@@ -4,7 +4,7 @@
 
 ## Đếm bước
 
-`firmware/HealthRawDirect/StepDetector.h` xử lý độ lớn `sqrt(ax²+ay²+az²)` với đơn vị g, không phụ thuộc chọn riêng trục X/Y/Z. Mẫu danh định 100 Hz, khoảng cách mẫu quá 100 ms khởi động lại bộ lọc/chuỗi bước. Đây là thuật toán kỹ thuật thử nghiệm, chưa có dữ liệu xác nhận trên thiết bị đeo cổ thực.
+`firmware/HealthRawDirect/src/domain/StepDetector.h` xử lý độ lớn `sqrt(ax²+ay²+az²)` với đơn vị g, không phụ thuộc chọn riêng trục X/Y/Z. Mẫu danh định 100 Hz, khoảng cách mẫu quá 100 ms khởi động lại bộ lọc/chuỗi bước. Đây là thuật toán kỹ thuật thử nghiệm, chưa có dữ liệu xác nhận trên thiết bị đeo cổ thực.
 
 1. Khởi động bộ lọc khoảng 1 giây.
 2. Lọc nền trọng lực với hằng số thời gian 0,8 giây; lọc mượt tín hiệu với hằng số 0,04 giây.
@@ -35,7 +35,7 @@ Payload mẫu cấu trúc (số bước minh họa giao thức, không tự đư
 {"schema_version":1,"device_id":"esp32-01","counter_epoch":"0123456789abcdef","algorithm":"magnitude_rhythm_trial_v1","sensor_ok":true,"unassigned":0,"days":[{"day":20793,"total":123}]}
 ```
 
-`day = floor((UnixSeconds + 25200) / 86400)`. Backend từ chối ngày tương lai. Collection mới `step_days` và `step_devices` dùng `_id` xác định duy nhất; collector cần quyền ghi, API cần quyền đọc. Chưa nối sang `device_daily_steps` của tính năng báo cáo Zalo cũ.
+`day = floor((UnixSeconds + 25200) / 86400)`. Backend từ chối ngày tương lai. Collection `step_days` và `step_devices` dùng `_id` xác định duy nhất; collector cần quyền ghi, API cần quyền đọc. Báo cáo Zalo lúc 23:00 đọc trực tiếp `step_days`, cộng các epoch của cùng thiết bị/ngày và ghi thời điểm cập nhật mới nhất; không dùng collection `device_daily_steps` cũ.
 
 API overview trả tổng hôm nay, ngày tương ứng, lịch sử 7 ngày (thiếu là `null`), `updated_at` theo thời điểm máy chủ nhận, `sensor_ok`, `stale` sau 120 giây và số bước chưa xác định ngày. Không tự biến dữ liệu thiếu thành số 0. Quãng đường = số bước × 0,65 m, chỉ là ước tính với hệ số giả định trong `iot_lab/steps.py`, cần hiệu chỉnh bằng quãng đường biết trước.
 

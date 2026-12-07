@@ -67,18 +67,18 @@ ZALO_DAILY_TIME=23:00
 
 Sau khi restart worker, bot gửi một bản chụp số bước của **ngày hiện tại** cho từng người nhận còn quyền, theo Asia/Bangkok (UTC+7). Chống trùng theo người nhận + thiết bị + ngày, kể cả restart. Có cửa sổ gửi bù tối đa một giờ sau giờ hẹn nhưng không qua ngày mới; nếu worker tắt cả cửa sổ thì không tự gửi lại các ngày cũ. Không phụ thuộc trình duyệt/APK nhưng máy backend phải chạy.
 
-Hiện firmware/collector/API mobile **chưa nhận số bước thật**. Báo cáo sẽ nói rõ chưa có dữ liệu, không dùng 3.240 bước trong demo và không tự gán 0. Chỉ hiển thị 0 nếu nguồn thiết bị thực sự gửi số 0 hợp lệ. Khi tích hợp bộ đếm, upstream cần lưu tối đa một document cho mỗi thiết bị/ngày trong `device_daily_steps`:
+Báo cáo đọc trực tiếp `step_days`, cùng nguồn dữ liệu thiết bị mà API/app sử dụng. Collector lưu snapshot theo thiết bị, ngày UTC+7 và `counter_epoch`; giá trị lớn nhất trong mỗi epoch được giữ lại để chống đếm trùng khi gửi lại. Zalo cộng các epoch trong ngày, không cộng bước của ngày khác, thiết bị khác hoặc `unassigned` chưa xác định ngày. Không cần ghi thêm collection `device_daily_steps`.
 
 ```text
 device_id: ID thiết bị
-date: YYYY-MM-DD theo UTC+7
+day: floor((UnixSeconds + 25200) / 86400)
+counter_epoch: định danh bộ đếm của thiết bị
 total: số nguyên không âm, tối đa 1000000
-source: device
-updated_at: BSON datetime UTC của lần cập nhật
+received_at: BSON datetime UTC lúc collector nhận snapshot
 ```
 
-Backend kiểm tra ngày dữ liệu, nguồn, kiểu số và thời gian cập nhật; record demo, số âm, boolean, số thực, tương lai hay sai ngày không được dùng. Đây chỉ là **hợp đồng đọc dữ liệu mới**, chưa có endpoint nhận số bước, chưa sửa thuật toán MPU/firmware và chưa thay API mobile từ unsupported sang ready. Phần đếm/gửi/lưu bền vững số bước chống replay của thiết bị vẫn cần triển khai riêng. Tin nhắn nêu thời điểm cập nhật để không khẳng định đã thống kê toàn bộ hoạt động cả ngày khi thiết bị mất kết nối.
+Backend kiểm tra số bước nguyên không âm và thời điểm nhận hợp lệ trong ngày, không ở tương lai. Thiếu dữ liệu hoặc có bản ghi không hợp lệ thì báo chưa có dữ liệu hợp lệ; chỉ hiển thị 0 khi thiết bị thực sự gửi 0. Tin nhắn ghi thời điểm cập nhật mới nhất, vì đây là tổng tại giờ gửi báo cáo, không bao gồm hoạt động chưa được thiết bị gửi lên hoặc phát sinh sau 23:00. Worker dùng cấu hình `MONGO_URI` và `MONGO_DB` hiện có, cần quyền đọc `step_days` cùng quyền quản lý các collection Zalo.
 
-Test dùng MongoDB/HTTP giả cho đăng ký, hủy, phân quyền nhiều người, chống replay, thời điểm 23:00, đổi ngày, gửi một lần, dữ liệu thiếu/demo/không hợp lệ và số 0 thật. Chưa kiểm chứng listener/reply/báo cáo 23:00 bằng tài khoản hoặc số bước thiết bị thật; không tự gửi tin test ra ngoài trong lần triển khai này.
+Kiểm tra ngày 07/12/2026: **28 test Zalo đạt** bằng MongoDB/HTTP giả, gồm snapshot qua validator và `save_steps` tới hàng đợi/gửi báo cáo, replay, tạo lại bộ đếm, ngày UTC+7, số 0, dữ liệu thiếu và quyền người nhận. Chưa kiểm chứng gửi báo cáo 23:00 với thiết bị và tài khoản thật trong lần sửa này.
 
-Kết quả sau lần bổ sung đăng ký và báo cáo: **93 test Python đạt**, gồm **25 test Zalo**. Chưa chạy worker mới trên tài khoản thật hoặc gửi báo cáo thật lúc 23:00. Cấu hình local đã đặt `ZALO_DAILY_TIME=23:00`, `ZALO_DAILY_ENABLED=true`, `ZALO_REGISTRATION_ENABLED=true` theo yêu cầu; cần dừng worker Zalo cũ và chạy lại **một** worker để áp dụng. Không thay Bot Token, người nhận gốc hoặc cài đặt Mongo/MQTT.
+Để áp dụng thay đổi, dừng worker Zalo cũ và chạy lại **một** worker bằng `.\iot_lab\run_zalo_notifications.bat`. Giữ `ZALO_ENABLED=true`, `ZALO_DAILY_ENABLED=true`, `ZALO_DAILY_TIME=23:00` trong `.env`. Không cần build lại APK. Collector và worker phải dùng cùng cơ sở dữ liệu; máy backend phải hoạt động và kết nối mạng trong cửa sổ gửi.

@@ -14,23 +14,11 @@ ESP32 thu giá trị IR/RED từ MAX30102, không tính trực tiếp BPM hoặc
 
 ## 2. Thư mục
 
-```text
-firmware/HealthRawDirect/
-├── HealthRawDirect.ino       Điểm vào và điều phối đo/lưu/gửi
-├── FirmwareTypes.h         Cấu trúc phiên IR/RED, nhiệt độ, CRC
-├── WearableConfig.h        GPIO, ngưỡng ngã thử nghiệm, thời gian, chế độ mô phỏng
-├── FallDetector.h          Máy trạng thái nhận dạng chuỗi chuyển động
-├── MpuProfile.h            Nhận dạng MPU6050 / MPU6500 / MPU6515
-├── AlertJournal.h          Cấu trúc và bộ mã hóa/giải mã cảnh báo V3
-├── Wearable.h              MPU, SOS, LED/còi, NVS, tác vụ giám sát
-├── WiFiConfig.h            Tên/mật khẩu Wi-Fi riêng
-├── MqttCloud.h             Broker, TLS port, tài khoản, CA riêng
-├── README.md               Mô tả kỹ thuật và giới hạn
-├── HUONG_DAN_THU.md        Hướng dẫn nạp và thử
-└── GIAI_THICH_CODE_NHUNG.md Tài liệu này
-```
+Cấu trúc hiện tại được mô tả đầy đủ trong [sơ đồ source](../../docs/CAU_TRUC_CODE.md). File `.ino` chỉ còn điều phối; `src/config/` chứa cấu hình, `src/domain/` chứa thuật toán/codec, `src/runtime/` chứa tác vụ và giao tiếp phần cứng.
 
-Các file .h do dự án viết là các module/header tự định nghĩa, chưa phải các gói thư viện Arduino cài riêng. `#include "...h"` đưa nội dung module vào chương trình khi biên dịch. Nhiều hàm và biến trong Wearable.h được định nghĩa trực tiếp trong header, phụ thuộc các đối tượng đã khai báo ở .ino; đây chưa phải một thư viện độc lập có thể include từ nhiều .cpp tùy ý.
+`WiFiConfig.h` và `MqttCloud.h` giữ nguyên ở gốc sketch. Các tên header trong phần giải thích bên dưới nay nằm trong `src/`; phần NVS/sự kiện trước đây trong `Wearable.h` đã chuyển sang `runtime/Alerts.h`, phần thanh ghi MPU sang `runtime/Mpu.h`, đọc MAX/MLX sang `runtime/Acquisition.h`, flash sang `runtime/SessionStorage.h`, MQTT sang `runtime/Network.h`.
+
+Các header runtime được include một lần theo thứ tự trong `.ino`; đây không phải các thư viện độc lập để include tùy ý từ nhiều `.cpp`. Header domain dùng được trong test C++ native.
 
 ## 3. Vai trò từng header
 

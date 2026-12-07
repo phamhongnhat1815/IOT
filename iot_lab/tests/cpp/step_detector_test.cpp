@@ -1,4 +1,4 @@
-#include "StepDetector.h"
+#include "src/domain/StepDetector.h"
 #include <assert.h>
 #include <stdio.h>
 

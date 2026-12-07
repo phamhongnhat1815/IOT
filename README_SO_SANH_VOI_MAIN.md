@@ -31,12 +31,12 @@ Bản này bổ sung giao diện, lịch đo, thông báo và nhận lời nhắ
 |---|---|
 | `iot_lab/web.py` | Giao diện mới, các form lịch/ngưỡng, thông báo, xử lý lỗi DB, ghép panel SOS/ngã |
 | `iot_lab/dashboard_ui.py`, `dashboard.css`, `.streamlit/config.toml` | Thành phần giao diện, CSS và theme |
-| `iot_lab/monitoring.py` | Lưu lịch, đối chiếu phiên, cảnh báo, MQTT outbox, ACK, worker nền |
+| `iot_lab/backend/services/monitoring.py` | Lưu lịch, đối chiếu phiên, cảnh báo, MQTT outbox, ACK, worker nền |
 | `iot_lab/overview_state.py` | Tính lịch kế tiếp và trạng thái cần chú ý cho Tổng quan |
 | `iot_lab/collector.py` | Chạy thêm worker lịch; giữ xử lý raw và event SOS/ngã, gửi lệnh tắt báo động |
 | `firmware/HealthRawDirect/HealthRawDirect.ino` | Khởi tạo NVS lời nhắc, subscribe control, kiểm tra payload và trả control_ack |
-| `firmware/HealthRawDirect/Reminder.h` | File mới: cache 16 ID/hạn lệnh, snapshot/checksum, chính sách nhịp còi |
-| `firmware/HealthRawDirect/Wearable.h` | Bổ sung nhắc vào tác vụ xuất còi hiện có, giữ ưu tiên báo động |
+| `firmware/HealthRawDirect/src/domain/Reminder.h` | File mới: cache 16 ID/hạn lệnh, snapshot/checksum, chính sách nhịp còi |
+| `firmware/HealthRawDirect/src/runtime/Wearable.h` | Bổ sung nhắc vào tác vụ xuất còi hiện có, giữ ưu tiên báo động |
 | `iot_lab/tests/test_reminder_firmware.py`, `tests/cpp/reminder_test.cpp` | Test C++ dùng trực tiếp Reminder.h |
 | `iot_lab/tests/test_combined_collector.py` | Kiểm tra collector giữ đồng thời route SOS/ngã và lời nhắc |
 | Các test monitoring/UI/system mới | Kiểm tra lịch, thông báo, kết nối, xuất dữ liệu và MQTT với thiết bị giả |

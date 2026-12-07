@@ -1,11 +1,11 @@
 #include <cassert>
-#include "FallDetector.h"
-#include "MpuProfile.h"
-#include "AlertJournal.h"
+#include "src/domain/FallDetector.h"
+#include "src/domain/MpuProfile.h"
+#include "src/domain/AlertJournal.h"
 #include <vector>
 #include <cstdio>
 #include <cstring>
-#include "WearableConfig.h"
+#include "src/config/WearableConfig.h"
 
 static AlertRecord testRecord(unsigned i=0) {
   AlertRecord r{};

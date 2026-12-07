@@ -1,11 +1,12 @@
 """UI regression for unavailable MongoDB; never connects to production."""
+
 import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import storage
+from backend.data import storage
 import streamlit as st
 from pymongo.errors import ServerSelectionTimeoutError
 from streamlit.testing.v1 import AppTest
@@ -33,7 +34,9 @@ def main():
         assert store.devices.call_count == 2
         assert not app.exception
     st.cache_resource.clear()
-    print("PASS: demo warning, disabled filter, raw labels, failure isolation, explicit retry")
+    print(
+        "PASS: demo warning, disabled filter, raw labels, failure isolation, explicit retry"
+    )
 
 
 if __name__ == "__main__":

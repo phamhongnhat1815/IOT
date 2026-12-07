@@ -198,7 +198,7 @@ Chốt thời gian lưu vị trí và nhật ký trước triển khai; không d
 
 ## 15. Nguồn và điểm còn phải chốt
 
-- Nền tảng dự án: [firmware hiện tại](../firmware/HealthRawDirect/README.md), [lịch/nhắc đo](LICH_DO_VA_THONG_BAO.md), `iot_lab/alerts.py`, `iot_lab/storage.py`.
+- Nền tảng dự án: [firmware hiện tại](../firmware/HealthRawDirect/README.md), [lịch/nhắc đo](LICH_DO_VA_THONG_BAO.md), `iot_lab/backend/services/alerts.py`, `iot_lab/backend/data/storage.py`.
 - [Telegram Bot API](https://core.telegram.org/bots/api): phương thức gửi tin/vị trí và xử lý callback.
 - [GPS.gov — Accuracy](https://archive.gps.gov/systems/gps/performance/accuracy/): ảnh hưởng vật cản và môi trường trong nhà.
 - [Zalo For Developers — mã lỗi và điều kiện API](https://stc-developers.zdn.vn/docs/v2/official-account/phu-luc/ma-loi): cần dùng phiên bản API và quyền phù hợp, kiểm tra lại tài liệu khi tích hợp.

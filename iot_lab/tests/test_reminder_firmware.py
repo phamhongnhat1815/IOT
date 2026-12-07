@@ -1,4 +1,5 @@
 """Run actual firmware reminder policy on the host, without Arduino/hardware."""
+
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,10 +14,22 @@ class ReminderFirmwareTests(unittest.TestCase):
     def test_persistent_reminder_and_output_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             binary = str(Path(tmp) / "reminder_test.exe")
-            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "firmware/HealthRawDirect"),
-                            str(ROOT / "iot_lab/tests/cpp/reminder_test.cpp"), "-o", binary],
-                           check=True, capture_output=True)
+            subprocess.run(
+                [
+                    "c++",
+                    "-std=c++17",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-I",
+                    str(ROOT / "firmware/HealthRawDirect"),
+                    str(ROOT / "iot_lab/tests/cpp/reminder_test.cpp"),
+                    "-o",
+                    binary,
+                ],
+                check=True,
+                capture_output=True,
+            )
             subprocess.run([binary], check=True, capture_output=True)
 
 

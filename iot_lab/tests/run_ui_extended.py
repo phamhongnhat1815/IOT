@@ -1,4 +1,5 @@
 """Expanded UI checks. All storage and raw threshold files are isolated."""
+
 import json
 import sys
 import tempfile
@@ -7,14 +8,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 import mongomock
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import config
+from backend import config
 import demo
-import storage
-from monitoring import Monitor
-from preprocess import transform
-from frames import frames
+from backend.data import storage
+from backend.services.monitoring import Monitor
+from backend.analysis.preprocess import transform
+from backend.data.frames import frames
 
 
 def element(items, label):
@@ -27,7 +29,9 @@ def clean(app):
 
 def has_rule(value):
     if isinstance(value, dict):
-        return value.get("type") == "rule" or any(has_rule(item) for item in value.values())
+        return value.get("type") == "rule" or any(
+            has_rule(item) for item in value.values()
+        )
     if isinstance(value, list):
         return any(has_rule(item) for item in value)
     return False
@@ -36,32 +40,59 @@ def has_rule(value):
 def main():
     import streamlit as st
     from streamlit.testing.v1 import AppTest
+
     store = storage.MongoStore.__new__(storage.MongoStore)
     store.client = mongomock.MongoClient(tz_aware=True)
     store.db = store.client.signal_lab_ui_extended
     packets = demo.packets()
     for record in packets:
         store.db.raw_timeseries.insert_one({**record, "batch_id": record["_id"]})
-        old = {**record, "_id": record["_id"]+"-old", "batch_id": record["_id"]+"-old",
-               "session_id": "TEST_OLD", "ts": record["ts"]-timedelta(hours=3)}
+        old = {
+            **record,
+            "_id": record["_id"] + "-old",
+            "batch_id": record["_id"] + "-old",
+            "session_id": "TEST_OLD",
+            "ts": record["ts"] - timedelta(hours=3),
+        }
         store.db.raw_timeseries.insert_one(old)
-        other = {**record, "_id": record["_id"]+"-other", "batch_id": record["_id"]+"-other",
-                 "meta": {"device_id": "TEST-OTHER"}, "session_id": "TEST_OTHER",
-                 "ts": record["ts"]-timedelta(hours=3)}
+        other = {
+            **record,
+            "_id": record["_id"] + "-other",
+            "batch_id": record["_id"] + "-other",
+            "meta": {"device_id": "TEST-OTHER"},
+            "session_id": "TEST_OTHER",
+            "ts": record["ts"] - timedelta(hours=3),
+        }
         store.db.raw_timeseries.insert_one(other)
     samples, temps, _ = frames(packets)
     processed, temperatures = transform(samples, temps)
-    store.db.processed_timeseries.insert_one({"batch_id": "TEST_PROCESSED", "meta": {"device_id": "demo"},
-        "session_id": "demo-15s", "ts": datetime.now(timezone.utc), "data": {"sample_start_index": 0},
-        "frame": processed, "temperature_resampled": temperatures})
+    store.db.processed_timeseries.insert_one(
+        {
+            "batch_id": "TEST_PROCESSED",
+            "meta": {"device_id": "demo"},
+            "session_id": "demo-15s",
+            "ts": datetime.now(timezone.utc),
+            "data": {"sample_start_index": 0},
+            "frame": processed,
+            "temperature_resampled": temperatures,
+        }
+    )
     monitor = Monitor(store)
     monitor.setup()
-    monitor.notify("TEST_UI_NOTICE", "measurement_due", "demo", "TEST_UI reminder", datetime.now(timezone.utc),
-                   datetime.now(timezone.utc)+timedelta(minutes=30))
+    monitor.notify(
+        "TEST_UI_NOTICE",
+        "measurement_due",
+        "demo",
+        "TEST_UI reminder",
+        datetime.now(timezone.utc),
+        datetime.now(timezone.utc) + timedelta(minutes=30),
+    )
     st.cache_resource.clear()
     with tempfile.TemporaryDirectory(prefix="signal-ui-test-") as temp:
-        with patch.object(storage, "MongoStore", return_value=store), patch.object(config, "ROOT", Path(temp)):
-            app = AppTest.from_file(str(ROOT/"web.py"), default_timeout=25).run()
+        with patch.object(storage, "MongoStore", return_value=store), patch.object(
+            config, "ROOT", Path(temp)
+        ):
+            app = AppTest.from_file(str(ROOT / "web.py"), default_timeout=25).run()
             app.radio[0].set_value("MongoDB").run()
             clean(app)
             # Device without a recent session: no fabricated zero/healthy measurements.
@@ -94,20 +125,26 @@ def main():
             schedule = store.db.schedules.find_one()
             element(app.selectbox, "Chỉnh sửa lịch").set_value(schedule["_id"]).run()
             element(app.time_input, "Giờ đo").set_value(time(9, 15))
-            element(app.number_input, "Khoảng chờ trước khi coi là bỏ lịch (phút)").set_value(5)
+            element(
+                app.number_input, "Khoảng chờ trước khi coi là bỏ lịch (phút)"
+            ).set_value(5)
             element(app.checkbox, "Bật lịch").uncheck()
             element(app.button, "Lưu lịch").click().run()
             clean(app)
             saved = store.db.schedules.find_one()
-            assert saved["hour"] == "09:15" and saved["grace_minutes"] == 5 and not saved["enabled"]
+            assert (
+                saved["hour"] == "09:15"
+                and saved["grace_minutes"] == 5
+                and not saved["enabled"]
+            )
             element(app.checkbox, "Bật lịch").check()
             element(app.button, "Lưu lịch").click().run()
             assert store.db.schedules.find_one()["enabled"]
             # Invalid threshold range must not replace stored settings.
-            app.number_input(key="bpmhigh").set_value(30.)
+            app.number_input(key="bpmhigh").set_value(30.0)
             element(app.button, "Lưu ngưỡng cảnh báo").click().run()
             assert app.error and store.db.monitor_settings.count_documents({}) == 0
-            app.number_input(key="bpmhigh").set_value(100.)
+            app.number_input(key="bpmhigh").set_value(100.0)
             element(app.button, "Lưu ngưỡng cảnh báo").click().run()
             assert store.db.monitor_settings.count_documents({}) == 1
             element(app.checkbox, "Chỉ hiện chưa đọc").check().run()
@@ -121,11 +158,15 @@ def main():
             element(app.text_input, "IR — trên").set_value("120000")
             element(app.button, "Lưu đường ngưỡng").click().run()
             clean(app)
-            settings = Path(temp)/"data"/"thresholds.json"
+            settings = Path(temp) / "data" / "thresholds.json"
             before = settings.read_text(encoding="utf-8")
             assert json.loads(before)["ir"]["enabled"]
-            charts = list(app.get("arrow_vega_lite_chart")) + list(app.get("vega_lite_chart"))
-            assert any(has_rule(json.loads(chart.proto.spec)) for chart in charts), f"Saved plot thresholds did not refresh with auto-update disabled; chart count={len(charts)}"
+            charts = list(app.get("arrow_vega_lite_chart")) + list(
+                app.get("vega_lite_chart")
+            )
+            assert any(
+                has_rule(json.loads(chart.proto.spec)) for chart in charts
+            ), f"Saved plot thresholds did not refresh with auto-update disabled; chart count={len(charts)}"
             element(app.text_input, "IR — dưới").set_value("130000")
             element(app.button, "Lưu đường ngưỡng").click().run()
             clean(app)
@@ -138,7 +179,9 @@ def main():
             assert store.db.schedules.count_documents({}) == 1
             assert store.db.notifications.find_one()["read"]
     st.cache_resource.clear()
-    print("Extended UI PASS: sources/devices/sessions/time filter, no data, auto update toggle, processed data, invalid/valid schedule forms, edit/re-enable, invalid/valid thresholds, unread filter, raw plot settings, persisted state. No production writes.")
+    print(
+        "Extended UI PASS: sources/devices/sessions/time filter, no data, auto update toggle, processed data, invalid/valid schedule forms, edit/re-enable, invalid/valid thresholds, unread filter, raw plot settings, persisted state. No production writes."
+    )
 
 
 if __name__ == "__main__":

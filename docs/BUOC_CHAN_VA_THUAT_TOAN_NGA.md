@@ -4,7 +4,7 @@
 
 ## Đếm bước
 
-`firmware/HealthRawDirect/StepDetector.h` xử lý độ lớn `sqrt(ax²+ay²+az²)` với đơn vị g, không phụ thuộc chọn riêng trục X/Y/Z. Mẫu danh định 100 Hz, khoảng cách mẫu quá 100 ms khởi động lại bộ lọc/chuỗi bước. Đây là thuật toán kỹ thuật thử nghiệm, chưa có dữ liệu xác nhận trên thiết bị đeo cổ thực.
+`firmware/HealthRawDirect/src/domain/StepDetector.h` xử lý độ lớn `sqrt(ax²+ay²+az²)` với đơn vị g, không phụ thuộc chọn riêng trục X/Y/Z. Mẫu danh định 100 Hz, khoảng cách mẫu quá 100 ms khởi động lại bộ lọc/chuỗi bước. Đây là thuật toán kỹ thuật thử nghiệm, chưa có dữ liệu xác nhận trên thiết bị đeo cổ thực.
 
 1. Khởi động bộ lọc khoảng 1 giây.
 2. Lọc nền trọng lực với hằng số thời gian 0,8 giây; lọc mượt tín hiệu với hằng số 0,04 giây.
